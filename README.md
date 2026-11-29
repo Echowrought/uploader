@@ -24,10 +24,10 @@ The installer offers to launch the app when it finishes; uncheck that option if 
 Look for the tray icon in the Windows notification area, possibly under the hidden-icons arrow. The tray app finds your Windows Documents folder, including redirected/OneDrive locations, and watches:
 
 ```text
-Warcraft III\CustomMapData\CWG2
+Warcraft III\CustomMapData\CWG3
 ```
 
-`CWG2` is the map's save-directory name, independent of the app's branding. Use **Choose save folder...** if the detected location is wrong.
+New installations use `CWG3` when present and fall back to an existing `CWG2` folder. Existing folder settings are kept. If you're upgrading to CWG 1.3.3 and the uploader still watches `CWG2`, use **Choose save folder...** to select `CWG3`.
 
 Builds are currently unsigned, so Windows SmartScreen may warn. See [VERIFYING.md](VERIFYING.md) for release verification and [installer/README.md](installer/README.md) for installer options and upgrades. Players do not need Go installed.
 
@@ -36,7 +36,7 @@ Builds are currently unsigned, so Windows SmartScreen may warn. See [VERIFYING.m
 Extract the Linux archive and first inspect your saves without uploading:
 
 ```sh
-./cwg-rpg-uploader-console --dry-run --save-folder "/absolute/path/to/Warcraft III/CustomMapData/CWG2"
+./cwg-rpg-uploader-console --dry-run --save-folder "/absolute/path/to/Warcraft III/CustomMapData/CWG3"
 ```
 
 Use the actual folder used by Wine/Proton; the app does not guess prefixes or scan for installations. The path is remembered in configuration. **When ready for real uploads**, start the uploader. If no credential is saved, it prints a browser link and waits for you to connect your Battle.net account before scanning:
@@ -98,7 +98,7 @@ Both console builds print the configuration, log, and credential-file paths at s
 To inspect a settled snapshot without uploading on Windows:
 
 ```powershell
-.\cwg-rpg-uploader-console.exe --dry-run --save-folder "C:\path\to\CWG2"
+.\cwg-rpg-uploader-console.exe --dry-run --save-folder "C:\path\to\CWG3"
 ```
 
 With an existing configured folder, `--dry-run` alone is enough.

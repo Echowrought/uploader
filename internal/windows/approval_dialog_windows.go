@@ -174,7 +174,7 @@ func approvalSuccessPage(pinned *runtime.Pinner, title *uint16, checkIcon uintpt
 }
 
 func approvalContent(link string) string {
-	const introduction = "Open the CWG Leaderboard and sign in if prompted. Check that the account shown is yours, then select Approve upload access.\r\n\r\nSigning in alone does not grant access. Approval lets the uploader upload your CWG2 saves only."
+	const introduction = "Open the CWG Leaderboard and sign in if prompted. Check that the account shown is yours, then select Approve upload access.\r\n\r\nSigning in alone does not grant access. Approval lets the uploader upload your CWG RPG saves only."
 	label := html.EscapeString(strings.Replace(link, "?", "?\r\n", 1))
 	// Use a fixed hyperlink target. The click handler only opens the validated approval URL.
 	return introduction + "\r\n\r\n" + `<a href="approval">` + label + `</a>`
