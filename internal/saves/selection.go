@@ -7,7 +7,12 @@ import (
 	"strings"
 )
 
+var errMissingCWG3 = errors.New("waiting for CWG3 profile (_P.pld) and hero (_Hnn.pld) saves for the same player")
+
 func selectFiles(entries []metadata, folder string, maxFiles int) (core, extra []metadata, err error) {
+	if strings.EqualFold(folder, "CustomMapData") {
+		return selectCustomMapData(entries, maxFiles)
+	}
 	// Keep selection and supplementary priority independent of enumeration order.
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	var player string
@@ -43,7 +48,7 @@ func selectFiles(entries []metadata, folder string, maxFiles int) (core, extra [
 		}
 	} else {
 		if !profile || !hero {
-			return nil, nil, errors.New("waiting for CWG3 profile (_P.pld) and hero (_Hnn.pld) saves for the same player")
+			return nil, nil, errMissingCWG3
 		}
 		for _, file := range companions {
 			if file.player == "" || strings.EqualFold(file.player, player) {
@@ -51,10 +56,14 @@ func selectFiles(entries []metadata, folder string, maxFiles int) (core, extra [
 			}
 		}
 	}
+	return core, extra, checkEssentialLimit(core, maxFiles)
+}
+
+func checkEssentialLimit(core []metadata, maxFiles int) error {
 	if len(core) > maxFiles {
-		return nil, nil, fmt.Errorf("essential save set exceeds %d eligible files safety limit", maxFiles)
+		return fmt.Errorf("essential save set exceeds %d eligible files safety limit", maxFiles)
 	}
-	return core, extra, nil
+	return nil
 }
 
 func selectLegacyFiles(entries []metadata) (core, extra []metadata, err error) {

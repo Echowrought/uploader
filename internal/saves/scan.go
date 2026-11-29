@@ -84,7 +84,8 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err := s.limits.validate(); err != nil {
 		return Snapshot{}, err
 	}
-	entries, err := inventory(ctx, s.Folder, s.limits.DirectoryEntries)
+	combined := strings.EqualFold(filepath.Base(s.Folder), "CustomMapData")
+	entries, err := scanInventory(ctx, s.Folder, combined, s.limits.DirectoryEntries)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -93,7 +94,7 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	result := scanResult{limits: s.limits, states: make(map[string]fileSettlement, len(entries)), files: make(map[string]File)}
+	result := scanResult{limits: s.limits, states: make(map[string]fileSettlement, len(core)+len(extra)), files: make(map[string]File)}
 	coreErr := s.readEssential(ctx, core, now, &result)
 	if errors.Is(coreErr, context.Canceled) || errors.Is(coreErr, context.DeadlineExceeded) {
 		return Snapshot{}, coreErr
@@ -105,6 +106,21 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	s.settlements = result.states
 	if coreErr != nil {
 		return Snapshot{}, coreErr
+	}
+	if combined {
+		// Cache by source path, but keep the Leaderboard's basename-only payload.
+		files := make(map[string]File, len(result.files))
+		names := make(map[string]bool, len(result.files))
+		for name, file := range result.files {
+			base := filepath.Base(name)
+			key := strings.ToUpper(base)
+			if names[key] {
+				return Snapshot{}, fmt.Errorf("duplicate save basename %q in combined snapshot", base)
+			}
+			names[key] = true
+			files[base] = file
+		}
+		result.files = files
 	}
 	fingerprint, err := fingerprint(ctx, result.files)
 	if err != nil {
@@ -284,7 +300,7 @@ type metadata struct {
 	err      error
 }
 
-func inventory(ctx context.Context, folder string, maxEntries int) ([]metadata, error) {
+func inventory(ctx context.Context, folder string, remaining *int) ([]metadata, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -294,7 +310,6 @@ func inventory(ctx context.Context, folder string, maxEntries int) ([]metadata, 
 	}
 	defer dir.Close()
 	result := make([]metadata, 0)
-	count := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -303,9 +318,9 @@ func inventory(ctx context.Context, folder string, maxEntries int) ([]metadata, 
 		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("read save folder: %w", err)
 		}
-		count += len(entries)
-		if count > maxEntries {
-			return nil, fmt.Errorf("save folder exceeds %d directory entries safety limit", maxEntries)
+		*remaining -= len(entries)
+		if *remaining < 0 {
+			return nil, errDirectoryLimit
 		}
 		for _, entry := range entries {
 			if err := ctx.Err(); err != nil {

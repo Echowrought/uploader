@@ -7,7 +7,7 @@ Draft design for a Go application that automatically submits Warcraft III CWG RP
 Confirmed decisions:
 
 - Windows system-tray application distributed to other players.
-- Default save location: `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG2`, resolved through the Windows Documents known folder to support redirection.
+- Default save location: `%USERPROFILE%\Documents\Warcraft III\CustomMapData`, resolved through the Windows Documents known folder to support redirection.
 - Automatically upload existing saves on startup, including first launch; no separate first-upload confirmation.
 - Human-editable `config.json`, successful-upload state, and automatically rotating logs under `%LOCALAPPDATA%\CWGRPGUploader\`.
 - Optional launch at Windows sign-in, controlled from the tray menu.
@@ -116,10 +116,10 @@ failure. Do not assume native Linux Documents maps to a Wine/Proton prefix.
 Only the Windows tray build tries the Documents known folder, including redirected or OneDrive-backed locations, followed by:
 
 ```text
-Warcraft III\CustomMapData\CWG2
+Warcraft III\CustomMapData
 ```
 
-The usual unredirected path is `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG2`. Resolve the Documents known folder rather than hardcoding a username or assuming that Documents is always beneath `%USERPROFILE%`.
+The usual unredirected path is `%USERPROFILE%\Documents\Warcraft III\CustomMapData`. Resolve the Documents known folder rather than hardcoding a username or assuming that Documents is always beneath `%USERPROFILE%`.
 
 In the Windows tray build, resolve the Documents default lazily, only for a missing configuration or an omitted `save_folder`; a complete configured override must not depend on Documents discovery succeeding. An explicitly empty or null folder remains invalid.
 
@@ -149,7 +149,7 @@ Settling checks reduce incomplete reads but cannot guarantee that multiple files
 
 ### Snapshot Rules
 
-- Preserve file basenames. All regular `.pld` files are eligible except `PRIVATE_*`, matched case-insensitively. Include `ACCOUNT_VERIFY_*` and unknown categories when admissible.
+- Preserve file basenames on upload. In `CustomMapData`, scan only the immediate `CWG2` and `CWG3` directories with a shared entry budget. Include each complete core set; keep matching CWG3 extras and known entitlement and verification files from both directories. Ignore settings and unrelated names; prefer CWG3 for duplicate entitlement and verification basenames. A directly selected save folder retains its single-folder rules.
 - In CWG3, essential files are the primary `_P.pld` profile and `_Hnn.pld` heroes. Require a profile and at least one hero for the same player, and reject folders containing primary saves for multiple players. Matching sidecars, identity files and recovery copies, plus settings, entitlements and verification files in the selected folder, are supplementary. Unrelated files are excluded. Keep the CWG2 rules for legacy folders: require at least one `HERO_*` and one non-verification `ACCOUNT_*`; account verification, entitlements, settings and legacy files are also essential when present. Unknown eligible CWG2 files are supplementary. Never truncate the essential set.
 - Use one settlement/cache mechanism for all eligible files. Keep a candidate hash/time and the last settled text/mtime for each filename; new versions must settle before replacing cached data. Essential files with no settled version block the snapshot; supplementary files with no available settled version are omitted. Prioritize essential cache/snapshot admission. Observe supplementary candidates even while the initial essential gate is closed. Prune deleted names and their versions; new/reappearing essential names reopen the gate. Startup/folder selection creates a fresh cache.
 - Compute SHA-256 for each file's contents, then hash a deterministic, unambiguously encoded, sorted mapping of filenames to content hashes into one snapshot fingerprint. Exclude modification times and warning messages from fingerprints; retain mtimes for stability checks and the upload payload. Supplementary omission/recovery changes the selected file set and can therefore trigger another emission without essential content changes.
@@ -210,7 +210,7 @@ Use a human-editable `config.json`, for example:
 
 ```json
 {
-  "save_folder": "C:\\path\\to\\CWG2",
+  "save_folder": "C:\\path\\to\\CustomMapData",
   "poll_interval_seconds": 5,
   "upload_automatically": true,
   "proxy_url": ""
