@@ -36,6 +36,7 @@ func TestScannerCWG3RequiresSamePlayerPrimaries(t *testing.T) {
 	}{
 		{"backup only", "player#123_P_b.pld", "waiting for CWG3 profile"},
 		{"different player", "other#123_P.pld", "more than one player"},
+		{"legacy account", "ACCOUNT_player_123.pld", "waiting for CWG3 profile"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			folder := t.TempDir()

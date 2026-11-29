@@ -48,8 +48,11 @@ func TestSelectionOrdersScrambledInventoryWithinEachCategory(t *testing.T) {
 		{Name: "MISC_m.pld"}, {Name: "HERO_a.pld"},
 	}
 
-	core, extra := splitFiles(entries)
+	core, extra, err := selectFiles(entries, "CWG2", 10)
 
+	if err != nil {
+		t.Fatal(err)
+	}
 	wantCore := []metadata{{Name: "ACCOUNT_player.pld"}, {Name: "HERO_a.pld"}, {Name: "HERO_z.pld"}}
 	wantExtra := []metadata{{Name: "MISC_a.pld"}, {Name: "MISC_m.pld"}, {Name: "MISC_z.pld"}}
 	if !reflect.DeepEqual(core, wantCore) || !reflect.DeepEqual(extra, wantExtra) {

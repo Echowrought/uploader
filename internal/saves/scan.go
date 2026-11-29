@@ -232,37 +232,6 @@ func (result *scanResult) fits(file *File) bool {
 	return len(result.files) < result.limits.SaveFiles && result.bytes+settledSize(file) <= result.limits.SnapshotBytes
 }
 
-// Selection order must not depend on the filesystem's enumeration order.
-func splitFiles(entries []metadata) (core, extra []metadata) {
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
-	for _, m := range entries {
-		if essential(m.Name) {
-			core = append(core, m)
-		} else {
-			extra = append(extra, m)
-		}
-	}
-	return core, extra
-}
-
-// Required names/counts are known before reading. Byte budgets apply to settled
-// versions, not to newer on-disk candidates which may never enter a snapshot.
-func validateEssential(files []metadata, maxFiles int) error {
-	hero, account := false, false
-	for _, m := range files {
-		upper := strings.ToUpper(m.Name)
-		hero = hero || strings.HasPrefix(upper, heroPrefix)
-		account = account || (strings.HasPrefix(upper, accountPrefix) && !strings.HasPrefix(upper, accountVerificationPrefix))
-	}
-	if !hero || !account {
-		return fmt.Errorf("waiting for %s and %s .pld files", heroPrefix, accountPrefix)
-	}
-	if len(files) > maxFiles {
-		return fmt.Errorf("essential save set exceeds %d eligible files safety limit", maxFiles)
-	}
-	return nil
-}
-
 func (s *Scanner) observe(ctx context.Context, m metadata, previous fileSettlement, now time.Time) (fileSettlement, error) {
 	next := previous
 	if m.err != nil {
