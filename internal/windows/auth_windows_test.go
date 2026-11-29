@@ -47,7 +47,7 @@ func TestApprovalContentShowsTheFullLinkAsAClickableLabel(t *testing.T) {
 func TestApprovalContentExplainsTheLeaderboardConsentStep(t *testing.T) {
 	content := approvalContent(leaderboard.BaseURL + "/connect-uploader")
 
-	for _, phrase := range []string{"sign in if prompted", "Check that the account shown is yours, then select Approve upload access", "Signing in alone does not grant access", "upload your CWG2 saves only"} {
+	for _, phrase := range []string{"sign in if prompted", "Check that the account shown is yours, then select Approve upload access", "Signing in alone does not grant access", "upload your CWG RPG saves only"} {
 		if !strings.Contains(content, phrase) {
 			t.Errorf("missing instruction: %q", phrase)
 		}

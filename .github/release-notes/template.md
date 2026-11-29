@@ -18,7 +18,7 @@
 **Linux:** Extract the archive and run the console app. To inspect saves without signing in or uploading, use your absolute Wine or Proton save-folder path:
 
 ```sh
-./cwg-rpg-uploader-console --dry-run --save-folder "/absolute/path/to/CWG2"
+./cwg-rpg-uploader-console --dry-run --save-folder "/absolute/path/to/CWG3"
 ```
 
 [Verify your download]({{REPOSITORY}}/blob/{{TAG}}/VERIFYING.md) · [Full changelog]({{CHANGELOG}})

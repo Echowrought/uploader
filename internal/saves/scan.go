@@ -88,9 +88,9 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	core, extra := splitFiles(entries)
+	core, extra, err := selectFiles(entries, filepath.Base(s.Folder), s.limits.SaveFiles)
 	s.pruneSettlements(entries)
-	if err := validateEssential(core, s.limits.SaveFiles); err != nil {
+	if err != nil {
 		return Snapshot{}, err
 	}
 	result := scanResult{limits: s.limits, states: make(map[string]fileSettlement, len(entries)), files: make(map[string]File)}
