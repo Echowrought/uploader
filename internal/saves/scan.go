@@ -84,12 +84,11 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err := s.limits.validate(); err != nil {
 		return Snapshot{}, err
 	}
-	combined := strings.EqualFold(filepath.Base(s.Folder), "CustomMapData")
-	entries, err := scanInventory(ctx, s.Folder, combined, s.limits.DirectoryEntries)
+	entries, combined, err := scanInventory(ctx, s.Folder, s.limits.DirectoryEntries)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	core, extra, err := selectFiles(entries, filepath.Base(s.Folder), s.limits.SaveFiles)
+	core, extra, err := selectFiles(entries, filepath.Base(s.Folder), combined, s.limits.SaveFiles)
 	s.pruneSettlements(entries)
 	if err != nil {
 		return Snapshot{}, err
@@ -108,19 +107,7 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 		return Snapshot{}, coreErr
 	}
 	if combined {
-		// Cache by source path, but keep the Leaderboard's basename-only payload.
-		files := make(map[string]File, len(result.files))
-		names := make(map[string]bool, len(result.files))
-		for name, file := range result.files {
-			base := filepath.Base(name)
-			key := strings.ToUpper(base)
-			if names[key] {
-				return Snapshot{}, fmt.Errorf("duplicate save basename %q in combined snapshot", base)
-			}
-			names[key] = true
-			files[base] = file
-		}
-		result.files = files
+		result.files = combinedPayload(result.files)
 	}
 	fingerprint, err := fingerprint(ctx, result.files)
 	if err != nil {

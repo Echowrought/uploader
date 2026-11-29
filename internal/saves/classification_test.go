@@ -48,7 +48,7 @@ func TestSelectionOrdersScrambledInventoryWithinEachCategory(t *testing.T) {
 		{Name: "MISC_m.pld"}, {Name: "HERO_a.pld"},
 	}
 
-	core, extra, err := selectFiles(entries, "CWG2", 10)
+	core, extra, err := selectFiles(entries, "CWG2", false, 10)
 
 	if err != nil {
 		t.Fatal(err)

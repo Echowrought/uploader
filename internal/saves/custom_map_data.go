@@ -12,7 +12,7 @@ import (
 
 var errDirectoryLimit = errors.New("directory entry limit exceeded")
 
-func scanInventory(ctx context.Context, folder string, combined bool, maxEntries int) ([]metadata, error) {
+func scanInventory(ctx context.Context, folder string, maxEntries int) (files []metadata, combined bool, err error) {
 	remaining := maxEntries
 	read := func(path string) ([]metadata, error) {
 		entries, err := inventory(ctx, path, &remaining)
@@ -21,15 +21,7 @@ func scanInventory(ctx context.Context, folder string, combined bool, maxEntries
 		}
 		return entries, err
 	}
-	if !combined {
-		return read(folder)
-	}
-	if _, err := os.Stat(folder); err != nil {
-		return nil, fmt.Errorf("read save folder: %w", err)
-	}
-	var files []metadata
-	// Only these two direct children are in scope. Read CWG3 first so its
-	// entitlement or verification copy wins a case-insensitive basename tie.
+	// Only these two direct children are in scope. CWG3 wins basename ties.
 	for _, child := range []string{"CWG3", "CWG2"} {
 		path := filepath.Join(folder, child)
 		info, err := os.Lstat(path)
@@ -37,69 +29,61 @@ func scanInventory(ctx context.Context, folder string, combined bool, maxEntries
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read %s save folder: %w", child, err)
+			return nil, false, fmt.Errorf("read %s save folder: %w", child, err)
 		}
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("%s must be a directory, not a link or file", path)
+			return nil, false, fmt.Errorf("%s must be a directory, not a link or file", path)
 		}
+		combined = true
 		entries, err := read(path)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
-		files = append(files, withFolder(entries, child)...)
+		for _, m := range entries {
+			m.Name = filepath.Join(child, m.Name)
+			files = append(files, m)
+		}
 	}
-	return files, nil
+	if !combined {
+		files, err = read(folder) // Existing single-folder selections still work.
+	}
+	return files, combined, err
 }
 
-func selectCustomMapData(entries []metadata, maxFiles int) (core, extra []metadata, err error) {
-	var current, legacy []metadata
-	shared := make(map[string]bool)
+func preferCurrentFiles(entries []metadata) []metadata {
+	seen := make(map[string]bool)
+	selected := make([]metadata, 0, len(entries))
 	for _, m := range entries {
-		child := filepath.Dir(m.Name)
-		m.Name = filepath.Base(m.Name)
-		upper := strings.ToUpper(m.Name)
-		if strings.HasPrefix(upper, "ENTITLEMENTS_") || strings.HasPrefix(upper, "ACCOUNT_VERIFY_") {
-			if !shared[upper] {
-				shared[upper] = true
-				m.Name = filepath.Join(child, m.Name)
-				extra = append(extra, m)
-			}
-			continue
-		}
-		if strings.HasPrefix(upper, "SETTINGS_") || strings.HasPrefix(upper, "SETTINGS2_") {
-			continue
-		}
-		if child == "CWG3" {
-			current = append(current, m)
-		} else if essential(m.Name) {
-			legacy = append(legacy, m)
+		base := strings.ToUpper(filepath.Base(m.Name))
+		if !seen[base] {
+			seen[base] = true
+			selected = append(selected, m)
 		}
 	}
-	currentCore, currentExtra, err := selectFiles(current, "CWG3", maxFiles)
-	if err != nil && !errors.Is(err, errMissingCWG3) {
-		return nil, nil, err
-	}
-	if err == nil {
-		core = append(core, withFolder(currentCore, "CWG3")...)
-		extra = append(extra, withFolder(currentExtra, "CWG3")...)
-	}
-	legacyCore, _, err := selectLegacyFiles(legacy)
-	if err == nil {
-		core = append(core, withFolder(legacyCore, "CWG2")...)
-	}
-	if len(core) == 0 {
-		return nil, nil, errors.New("waiting for a complete profile and hero save pair in CWG3 or CWG2")
-	}
-	if err := checkEssentialLimit(core, maxFiles); err != nil {
-		return nil, nil, err
-	}
-	return core, extra, nil
+	return selected
 }
 
-func withFolder(entries []metadata, folder string) []metadata {
-	for i := range entries {
-		entries[i].Name = filepath.Join(folder, entries[i].Name)
+func combinedPayload(files map[string]File) map[string]File {
+	var hero, account bool
+	for name := range files {
+		if filepath.Dir(name) == "CWG2" {
+			isHero, isAccount := legacyProgression(filepath.Base(name))
+			hero = hero || isHero
+			account = account || isAccount
+		}
 	}
-	return entries
+	payload := make(map[string]File, len(files))
+	for name, file := range files {
+		base := filepath.Base(name)
+		if filepath.Dir(name) == "CWG2" && !(hero && account) {
+			// The Leaderboard needs both halves of old progression. Keep
+			// settled copies cached while waiting for an optional pair.
+			if isHero, isAccount := legacyProgression(base); isHero || isAccount {
+				continue
+			}
+		}
+		payload[base] = file
+	}
+	return payload
 }

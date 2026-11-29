@@ -10,8 +10,8 @@ import (
 
 func TestScannerCWG3CollectsOnlySupportedFiles(t *testing.T) {
 	folder := t.TempDir()
-	wanted := []string{"player#123_P.pld", "PLAYER#123_h01.PLD", "player#123_A01.pld", "player#123_H01_b.pld", "player#123_ID.pld", "SETTINGS2_123.pld"}
-	for _, name := range append(wanted, "crash_trail.pld", "player#123_H01_pretitle.pld", "DonationCode_admin.pld", "Other#123_A01.pld", "player#123_LIVE_01.pld") {
+	wanted := []string{"player#123_P.pld", "PLAYER#123_h01.PLD", "player#123_A01.pld", "player#123_H01_b.pld", "player#123_ID.pld", "SETTINGS2_123.pld", "misc.pld"}
+	for _, name := range append(wanted, "notes.txt", "private_example.pld", "Other#123_A01.pld") {
 		writeFixture(t, filepath.Join(folder, name), "fixture data")
 	}
 	scanner := NewScanner(folder, 0, DefaultLimits())
@@ -53,11 +53,11 @@ func TestScannerCWG3RequiresSamePlayerPrimaries(t *testing.T) {
 	}
 }
 
-func TestScannerCWG3DoesNotWaitForUnusableSidecar(t *testing.T) {
+func TestScannerCWG3DoesNotWaitForUnusableRecoveryCopy(t *testing.T) {
 	folder := t.TempDir()
 	writeFixture(t, filepath.Join(folder, "player#123_P.pld"), "profile")
 	writeFixture(t, filepath.Join(folder, "player#123_H01.pld"), "hero")
-	writeFixture(t, filepath.Join(folder, "player#123_A01.pld"), "\xff")
+	writeFixture(t, filepath.Join(folder, "player#123_H01_b.pld"), "\xff")
 	scanner := NewScanner(folder, 0, DefaultLimits())
 	ctx, now := context.Background(), time.Now()
 

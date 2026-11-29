@@ -68,7 +68,7 @@ Successful uploads stay quiet. Check the status and logs for errors. Only one in
 
 ### Which saves are uploaded?
 
-With `CustomMapData` selected, the app reads recognized `.pld` files directly inside `CWG2` and `CWG3`, not other folders or deeper subfolders. A complete hero and profile/account pair from either format is enough to upload. If both are complete, both are included. Entitlement and verification files from either folder are optional; when a filename exists in both, the `CWG3` copy wins. Settings and unrelated files are excluded in this mode. Select one of the save folders directly to watch just that folder.
+Select the parent of `CWG2` and `CWG3` to watch both. The app tracks non-private `.pld` files directly inside those two folders, not files in other folders or deeper subfolders. A CWG3 profile and hero for the same player are required. Existing matching sidecars and identity files, plus entitlements and verification files from either folder, are essential: they cannot be omitted from the snapshot. Other eligible `.pld` files are supplementary. A settled CWG2 hero and account can be included together, but neither is required. The `CWG3` copy wins when a filename exists in both folders. Select one save folder directly to watch just that folder.
 
 It polls every five seconds and requires at least five seconds of observed stability. Hero, account, entitlements, settings, and legacy files are essential: every such file present needs a settled version, with at least one hero and one non-verification account required. While a replacement settles, the app can keep using its previous settled contents. Supplementary files do not block the essential set.
 

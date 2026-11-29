@@ -32,21 +32,25 @@ func essential(name string) bool {
 	return false
 }
 
-// cwg3File returns the player stem and kind. Recovery copies share the
-// supplementary kind with sidecars and identity records.
+// cwg3File returns the player stem and kind. Recovery copies use kind 'B'.
 func cwg3File(name string) (player string, kind byte) {
 	parts := cwg3Name.FindStringSubmatch(name)
 	if parts == nil {
 		return "", 0
 	}
 	kind = strings.ToUpper(parts[2])[0]
-	if parts[3] != "" || kind == 'A' || kind == 'I' {
-		kind = 'S'
+	if parts[3] != "" {
+		kind = 'B'
 	}
 	return parts[1], kind
 }
 
-func companionFile(upper string) bool {
-	return strings.HasPrefix(upper, "ENTITLEMENTS_") || strings.HasPrefix(upper, "ACCOUNT_VERIFY_") ||
-		strings.HasPrefix(upper, "SETTINGS_") || strings.HasPrefix(upper, "SETTINGS2_")
+func signedAccountFile(name string) bool {
+	upper := strings.ToUpper(name)
+	return strings.HasPrefix(upper, "ENTITLEMENTS_") || strings.HasPrefix(upper, "ACCOUNT_VERIFY_")
+}
+
+func legacyProgression(name string) (hero, account bool) {
+	upper := strings.ToUpper(name)
+	return strings.HasPrefix(upper, heroPrefix), strings.HasPrefix(upper, accountPrefix) && !strings.HasPrefix(upper, accountVerificationPrefix)
 }
