@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestCustomMapDataCombinesBothSaveFormats(t *testing.T) {
+func TestSaveFormatsAreClassifiedIndependentlyOfFolder(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "Selected parent")
 	want := map[string]string{
 		"HERO_01_123.pld": "old hero", "ACCOUNT_player_123.pld": "old profile",
@@ -18,9 +18,9 @@ func TestCustomMapDataCombinesBothSaveFormats(t *testing.T) {
 		"SETTINGS2_123.pld": "settings", "misc.pld": "supplementary",
 	}
 	for path, text := range map[string]string{
-		"CWG2/HERO_01_123.pld": "old hero", "CWG2/ACCOUNT_player_123.pld": "old profile",
+		"CWG2/HERO_01_123.pld": "old hero", "CWG3/ACCOUNT_player_123.pld": "old profile",
 		"CWG2/ENTITLEMENTS_player_123_1.pld": "entitlement", "CWG2/account_verify_player_123.PLD": "older verification",
-		"CWG3/player#123_H01.pld": "hero", "CWG3/player#123_P.pld": "profile", "CWG3/player#123_A01.pld": "sidecar",
+		"CWG3/player#123_H01.pld": "hero", "CWG2/player#123_P.pld": "profile", "CWG2/player#123_A01.pld": "sidecar",
 		"CWG3/ACCOUNT_VERIFY_player_123.pld": "new verification", "CWG3/SETTINGS2_123.pld": "settings",
 		"CWG2/misc.pld": "supplementary", "CWG2/private_example.pld": "ignore private", "CWG3/notes.txt": "ignore non-save",
 		"CWG3/nested/player#123_H02.pld": "ignore nested data", "Other/player#123_H03.pld": "ignore other map",
@@ -71,7 +71,7 @@ func TestCustomMapDataUsesLegacyEntitlementsWithoutLegacyProgression(t *testing.
 
 func TestCombinedScanDoesNotOmitAnUnsettledEssential(t *testing.T) {
 	for _, name := range []string{
-		"CWG3/player#123_A01.pld", "CWG3/player#123_ID.pld",
+		"CWG2/player#123_A01.pld", "CWG2/player#123_ID.pld",
 		"CWG2/ENTITLEMENTS_player_123_1.pld", "CWG2/ACCOUNT_VERIFY_player_123.pld",
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -63,27 +63,3 @@ func preferCurrentFiles(entries []metadata) []metadata {
 	}
 	return selected
 }
-
-func combinedPayload(files map[string]File) map[string]File {
-	var hero, account bool
-	for name := range files {
-		if filepath.Dir(name) == "CWG2" {
-			isHero, isAccount := legacyProgression(filepath.Base(name))
-			hero = hero || isHero
-			account = account || isAccount
-		}
-	}
-	payload := make(map[string]File, len(files))
-	for name, file := range files {
-		base := filepath.Base(name)
-		if filepath.Dir(name) == "CWG2" && !(hero && account) {
-			// The Leaderboard needs both halves of old progression. Keep
-			// settled copies cached while waiting for an optional pair.
-			if isHero, isAccount := legacyProgression(base); isHero || isAccount {
-				continue
-			}
-		}
-		payload[base] = file
-	}
-	return payload
-}

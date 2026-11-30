@@ -88,7 +88,7 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	core, extra, err := selectFiles(entries, filepath.Base(s.Folder), combined, s.limits.SaveFiles)
+	core, extra, err := selectFiles(entries, combined, s.limits.SaveFiles)
 	s.pruneSettlements(entries)
 	if err != nil {
 		return Snapshot{}, err
