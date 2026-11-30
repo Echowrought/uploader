@@ -13,7 +13,7 @@ var errMissingCWG3 = errors.New("waiting for CWG3 profile (_P.pld) and hero (_Hn
 func selectFiles(entries []metadata, combined bool, maxFiles int) (core, extra []metadata, err error) {
 	// Sort by source path for deterministic admission after duplicate selection.
 	if combined {
-		entries = preferCurrentFiles(entries)
+		entries = dedupeByBasename(entries)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	core, extra, err = selectCurrentFiles(entries)
@@ -27,6 +27,20 @@ func selectFiles(entries []metadata, combined bool, maxFiles int) (core, extra [
 		return nil, nil, fmt.Errorf("essential save set exceeds %d eligible files safety limit", maxFiles)
 	}
 	return core, extra, nil
+}
+
+// dedupeByBasename keeps the first match. The inventory lists CWG3 first.
+func dedupeByBasename(entries []metadata) []metadata {
+	seen := make(map[string]bool)
+	selected := make([]metadata, 0, len(entries))
+	for _, m := range entries {
+		base := strings.ToUpper(filepath.Base(m.Name))
+		if !seen[base] {
+			seen[base] = true
+			selected = append(selected, m)
+		}
+	}
+	return selected
 }
 
 func selectCurrentFiles(entries []metadata) (core, extra []metadata, err error) {

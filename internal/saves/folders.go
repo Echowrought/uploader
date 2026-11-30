@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 )
 
 var errDirectoryLimit = errors.New("directory entry limit exceeded")
@@ -49,17 +48,4 @@ func scanInventory(ctx context.Context, folder string, maxEntries int) (files []
 		files, err = read(folder) // Existing single-folder selections still work.
 	}
 	return files, combined, err
-}
-
-func preferCurrentFiles(entries []metadata) []metadata {
-	seen := make(map[string]bool)
-	selected := make([]metadata, 0, len(entries))
-	for _, m := range entries {
-		base := strings.ToUpper(filepath.Base(m.Name))
-		if !seen[base] {
-			seen[base] = true
-			selected = append(selected, m)
-		}
-	}
-	return selected
 }
