@@ -18,7 +18,7 @@ func TestPendingNewFolderRemainsVisibleDuringOldFolderBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		application, client := fixtureApp(t)
 		replacement, _ := fixtureApp(t)
-		if err := os.WriteFile(filepath.Join(replacement.Config.SaveFolder, "HERO_01_123.pld"), []byte("replacement hero"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(replacement.Config.SaveFolder, fixtureHeroName), []byte("Preload(replacement hero)"), 0600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -49,7 +49,7 @@ func TestPendingNewFolderRemainsVisibleDuringOldFolderBackoff(t *testing.T) {
 			t.Fatalf("pending/backoff presentation lost: %+v", menu)
 		}
 		assertUploadHistoryEqual(t, persisted, status.History)
-		if second.startedAt.Before(deadline) || second.payload.Files["HERO_01_123.pld"].Text != "replacement hero" || persisted.SaveFolder != replacement.Config.SaveFolder {
+		if second.startedAt.Before(deadline) || second.payload.Files[fixtureHeroName].Text != "Preload(replacement hero)" || persisted.SaveFolder != replacement.Config.SaveFolder {
 			t.Fatal("new folder bypassed backoff, failed to replace work, or lost history origin")
 		}
 	})
@@ -93,7 +93,7 @@ func TestSupersededRejectionDoesNotDescribeNewPendingSaves(t *testing.T) {
 
 		done := startApp(ctx, application)
 		first := nextRequest(t, ctx, client)
-		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld"), []byte("new save"), 0600)
+		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, fixtureHeroName), []byte("Preload(new save)"), 0600)
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
 		first.reply <- uploadReply{err: &leaderboard.UploadError{Message: "invalid old emission"}}
@@ -109,7 +109,7 @@ func TestSupersededRejectionDoesNotDescribeNewPendingSaves(t *testing.T) {
 		if writeErr != nil {
 			t.Fatal(writeErr)
 		}
-		if strings.Contains(active.Message, "invalid old emission") || second.payload.Files["HERO_01_123.pld"].Text != "new save" || final.Upload != "" {
+		if strings.Contains(active.Message, "invalid old emission") || second.payload.Files[fixtureHeroName].Text != "Preload(new save)" || final.Upload != "" {
 			t.Fatal("superseded rejection hid or rejected newer accepted work")
 		}
 	})
@@ -125,7 +125,7 @@ func TestFolderChangePreservesAcceptedOldFolderWorkAndHistory(t *testing.T) {
 
 		done := startApp(ctx, application)
 		first := nextRequest(t, ctx, client)
-		writeErr := os.WriteFile(filepath.Join(old, "HERO_01_123.pld"), []byte("pending old folder"), 0600)
+		writeErr := os.WriteFile(filepath.Join(old, fixtureHeroName), []byte("Preload(pending old folder)"), 0600)
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
 		pauseErr := sendCommand(t, ctx, application, Command{Kind: "pause"})
@@ -151,7 +151,7 @@ func TestFolderChangePreservesAcceptedOldFolderWorkAndHistory(t *testing.T) {
 		if !strings.Contains(changed.Upload, "previous folder") || !strings.Contains(active.Upload, "Uploading saves (previous folder)") || active.History.SaveFolder != old || final.Upload != "" || final.Detection != "Automatic uploads off" {
 			t.Fatal("folder selection hid accepted work or old success replaced current presentation")
 		}
-		if second.payload.Files["HERO_01_123.pld"].Text != "pending old folder" || persisted.SaveFolder != old || persisted.Fingerprint != readSnapshot(t, old).Fingerprint || config.SaveFolder != replacement {
+		if second.payload.Files[fixtureHeroName].Text != "Preload(pending old folder)" || persisted.SaveFolder != old || persisted.Fingerprint != readSnapshot(t, old).Fingerprint || config.SaveFolder != replacement {
 			t.Fatal("accepted old-folder work changed origin or was interrupted")
 		}
 	})
@@ -170,7 +170,7 @@ func TestOldFolderRejectionDoesNotReplaceCurrentDetection(t *testing.T) {
 		first.reply <- uploadReply{err: &leaderboard.UploadError{Message: "old save rejected"}}
 		time.Sleep(time.Second)
 		synctest.Wait()
-		status := awaitStatus(t, ctx, application, "waiting for HERO_")
+		status := awaitStatus(t, ctx, application, "waiting for CWG3 profile")
 		cancel()
 		<-done
 

@@ -71,7 +71,7 @@ func TestForwardSnapshotDoesNotWaitForFutureEmission(t *testing.T) {
 		request.reply <- uploadReply{result: successfulResult()}
 		success := nextUploaderEvent[uploadSucceeded](t, ctx, state.uploader)
 
-		if request.payload.Files["HERO_01_123.pld"].Text != "already ready" || success.fingerprint != ready.snapshot.Fingerprint {
+		if request.payload.Files[fixtureHeroName].Text != "already ready" || success.fingerprint != ready.snapshot.Fingerprint {
 			t.Fatal("future emission prevented delivery of already-ready work")
 		}
 	})

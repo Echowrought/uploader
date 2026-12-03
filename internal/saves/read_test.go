@@ -5,13 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
 func TestReadFileAcceptsConfiguredSizeBoundary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "HERO_save.pld")
-	text := strings.Repeat("x", 64)
+	path := filepath.Join(t.TempDir(), "player#123_H01.pld")
+	text := sizedPreloadText(64)
 	writeFixture(t, path, text)
 	info, err := os.Stat(path)
 	if err != nil {
@@ -27,8 +26,8 @@ func TestReadFileAcceptsConfiguredSizeBoundary(t *testing.T) {
 }
 
 func TestReadFileEnforcesConfiguredSizeBoundary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "HERO_save.pld")
-	writeFixture(t, path, strings.Repeat("x", 65))
+	path := filepath.Join(t.TempDir(), "player#123_H01.pld")
+	writeFixture(t, path, sizedPreloadText(65))
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)

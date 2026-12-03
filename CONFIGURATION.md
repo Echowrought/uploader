@@ -13,7 +13,7 @@ tray changes are validated and saved before being applied.
 
 ```json
 {
-  "save_folder": "C:\\path\\to\\CWG2",
+  "save_folder": "C:\\path\\to\\CWG3",
   "poll_interval_seconds": 5,
   "upload_automatically": true,
   "proxy_url": ""
@@ -68,7 +68,7 @@ means the notice is pending. Dry runs leave it pending. Normally, leave this
 field under the app's control.
 
 `state.json` stores the last successful snapshot's folder, destination,
-fingerprint, upload time, player, and hero count (which can be zero if the server kept all newer saves). It is not a queue of
+fingerprint, upload time, player, and hero count (which can be zero if the server kept all newer saves or recorded given-up heroes). It is not a queue of
 save contents. **Deleting it may cause existing saves to be uploaded again.**
 
 Loading and saving both validate settings/history. Configuration must be a JSON

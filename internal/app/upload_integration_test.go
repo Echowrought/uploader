@@ -20,14 +20,14 @@ func TestAppCoalescesPendingSavesWhileStatusIsUnread(t *testing.T) {
 		application, client := fixtureApp(t)
 		ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 		defer cancel()
-		path := filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld")
+		path := filepath.Join(application.Config.SaveFolder, fixtureHeroName)
 
 		done := startApp(ctx, application)
 		first := nextRequest(t, ctx, client)
-		writeErr := os.WriteFile(path, []byte("middle save"), 0600)
+		writeErr := os.WriteFile(path, []byte("Preload(middle save)"), 0600)
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
-		latestErr := os.WriteFile(path, []byte("latest save"), 0600)
+		latestErr := os.WriteFile(path, []byte("Preload(latest save)"), 0600)
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
 		// Neither accepted snapshots nor HTTP completion requires a status consumer.
@@ -44,7 +44,7 @@ func TestAppCoalescesPendingSavesWhileStatusIsUnread(t *testing.T) {
 		if writeErr != nil || latestErr != nil || loadErr != nil {
 			t.Fatalf("write=%v latest=%v load=%v", writeErr, latestErr, loadErr)
 		}
-		if first.payload.Files["HERO_01_123.pld"].Text != "save" || second.payload.Files["HERO_01_123.pld"].Text != "latest save" || len(client.requests) != 0 {
+		if first.payload.Files[fixtureHeroName].Text != fixtureSaveText || second.payload.Files[fixtureHeroName].Text != "Preload(latest save)" || len(client.requests) != 0 {
 			t.Fatal("pending snapshots were lost, mutated, or not coalesced")
 		}
 		assertUploadHistoryEqual(t, persisted, status.History)

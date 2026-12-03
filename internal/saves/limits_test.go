@@ -10,7 +10,7 @@ import (
 )
 
 func TestDefaultLimitsPreserveProductionSafetyBudgets(t *testing.T) {
-	want := Limits{DirectoryEntries: 4096, SaveFiles: 1024, FileBytes: 8 << 20, SnapshotBytes: 32 << 20}
+	want := Limits{DirectoryEntries: 4096, SaveFiles: 250, FileBytes: 1 << 20, SnapshotBytes: 10 << 20}
 
 	got := DefaultLimits()
 
@@ -68,8 +68,8 @@ func TestScannerRejectsInvalidPolicyBeforeFilesystemAccess(t *testing.T) {
 func TestScannerAcceptsConfiguredFileSizeLimitAndRetainsItForOversizedReplacement(t *testing.T) {
 	folder := fixtureFolder(t)
 	limits := smallLimits()
-	path := filepath.Join(folder, "HERO_01_123.pld")
-	text := strings.Repeat("x", int(limits.FileBytes))
+	path := filepath.Join(folder, fixtureHeroName)
+	text := sizedPreloadText(limits.FileBytes)
 	writeFixture(t, path, text)
 	scanner := NewScanner(folder, 0, limits)
 	now := time.Now()
@@ -82,7 +82,7 @@ func TestScannerAcceptsConfiguredFileSizeLimitAndRetainsItForOversizedReplacemen
 	if firstErr != nil || fallbackErr != nil {
 		t.Fatalf("scan errors: %v, %v", firstErr, fallbackErr)
 	}
-	if first.Files["HERO_01_123.pld"].Text != text || fallback.Fingerprint != first.Fingerprint || len(fallback.Warnings) != 1 || !strings.Contains(fallback.Warnings[0], "64 bytes") {
+	if first.Files[fixtureHeroName].Text != text || fallback.Fingerprint != first.Fingerprint || len(fallback.Warnings) != 1 || !strings.Contains(fallback.Warnings[0], "64 bytes") {
 		t.Fatal("exact-size file was rejected, truncated, or displaced by its oversized replacement")
 	}
 }
@@ -90,14 +90,14 @@ func TestScannerAcceptsConfiguredFileSizeLimitAndRetainsItForOversizedReplacemen
 func TestDefaultScannerReadsFullSizeSaveWithoutTruncation(t *testing.T) {
 	folder := fixtureFolder(t)
 	limits := DefaultLimits()
-	writeSizedFixture(t, filepath.Join(folder, "HERO_01_123.pld"), limits.FileBytes)
+	writeSizedFixture(t, filepath.Join(folder, fixtureHeroName), limits.FileBytes)
 	scanner := NewScanner(folder, 0, limits)
 	now := time.Now()
 
 	_, _ = scanner.Scan(context.Background(), now)
 	snapshot, err := scanner.Scan(context.Background(), now)
 
-	if err != nil || int64(len(snapshot.Files["HERO_01_123.pld"].Text)) != limits.FileBytes || snapshot.Fingerprint == "" {
+	if err != nil || int64(len(snapshot.Files[fixtureHeroName].Text)) != limits.FileBytes || snapshot.Fingerprint == "" {
 		t.Fatalf("full-size save was rejected or truncated: %v", err)
 	}
 }

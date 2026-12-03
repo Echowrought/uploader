@@ -42,7 +42,7 @@ func TestUploaderAutomaticallyStartsLatestPendingSnapshot(t *testing.T) {
 	if !reflect.DeepEqual(firstSuccess.result, successfulResult()) || firstSuccess.at.IsZero() || latestSuccess.at.IsZero() {
 		t.Fatal("completion metadata lost its result or confirmation time")
 	}
-	if first.payload.Files["HERO_01_123.pld"].Text != "first save" || second.payload.Files["HERO_01_123.pld"].Text != "latest save" {
+	if first.payload.Files[fixtureHeroName].Text != "first save" || second.payload.Files[fixtureHeroName].Text != "latest save" {
 		t.Fatal("pending data was not coalesced or an active request was mutated")
 	}
 }
@@ -50,14 +50,14 @@ func TestUploaderAutomaticallyStartsLatestPendingSnapshot(t *testing.T) {
 func TestUploaderPreservesSnapshotWhenNormalizingRequest(t *testing.T) {
 	ctx, uploader, client := fixtureUploader(t)
 	update := fixtureFolderUpdate(11, "original", "\ufeffhero\ufeffdata")
-	update.snapshot.Files["ACCOUNT_player_123.pld"] = saves.File{Text: "account\ufeffdata", Mtime: 1700000000456}
+	update.snapshot.Files[fixtureProfileName] = saves.File{Text: "account\ufeffdata", Mtime: 1700000000456}
 	wantSnapshot := saves.Snapshot{Fingerprint: "original", Files: map[string]saves.File{
-		"HERO_01_123.pld":        {Text: "\ufeffhero\ufeffdata", Mtime: 1700000000123},
-		"ACCOUNT_player_123.pld": {Text: "account\ufeffdata", Mtime: 1700000000456},
+		fixtureHeroName:    {Text: "\ufeffhero\ufeffdata", Mtime: 1700000000123},
+		fixtureProfileName: {Text: "account\ufeffdata", Mtime: 1700000000456},
 	}}
 	wantRequest := leaderboard.UploadRequest{Files: map[string]leaderboard.UploadFile{
-		"HERO_01_123.pld":        {Text: "hero\ufeffdata", Mtime: 1700000000123},
-		"ACCOUNT_player_123.pld": {Text: "account\ufeffdata", Mtime: 1700000000456},
+		fixtureHeroName:    {Text: "hero\ufeffdata", Mtime: 1700000000123},
+		fixtureProfileName: {Text: "account\ufeffdata", Mtime: 1700000000456},
 	}}
 
 	queueErr := uploader.queue(ctx, update)
@@ -97,7 +97,7 @@ func TestUploaderQueueDoesNotWaitForEventDelivery(t *testing.T) {
 		if firstErr != nil || middleErr != nil || latestErr != nil {
 			t.Fatalf("queue errors: %v %v %v", firstErr, middleErr, latestErr)
 		}
-		if firstSuccess.fingerprint != "first" || latestSuccess.fingerprint != "latest" || second.payload.Files["HERO_01_123.pld"].Text != "latest save" {
+		if firstSuccess.fingerprint != "first" || latestSuccess.fingerprint != "latest" || second.payload.Files[fixtureHeroName].Text != "latest save" {
 			t.Fatal("event backpressure lost completion or prevented coalescing")
 		}
 	})
@@ -132,7 +132,7 @@ func TestUploaderQueueIsSafeForConcurrentCallers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if latest.fingerprint != "latest" || second.payload.Files["HERO_01_123.pld"].Text != "latest save" {
+	if latest.fingerprint != "latest" || second.payload.Files[fixtureHeroName].Text != "latest save" {
 		t.Fatal("concurrent calls corrupted pending work")
 	}
 }
@@ -144,7 +144,7 @@ func TestUploaderDryRunReturnsPreviewWithoutCallingClient(t *testing.T) {
 	uploader := newSnapshotUploader(ctx, client, true, log.New(io.Discard, "", 0))
 	t.Cleanup(func() { closeTestUploader(uploader) })
 	update := fixtureFolderUpdate(11, "preview", "hero")
-	update.snapshot.Files["ACCOUNT_player_123.pld"] = saves.File{Text: "account", Mtime: 1700000000456}
+	update.snapshot.Files[fixtureProfileName] = saves.File{Text: "account", Mtime: 1700000000456}
 
 	queueErr := uploader.queue(ctx, update)
 	preview := nextUploaderEvent[uploadPreviewed](t, ctx, uploader)
@@ -207,7 +207,7 @@ func TestUploaderRetryUsesNewerSnapshotQueuedDuringRequest(t *testing.T) {
 		if firstErr != nil || replacementErr != nil {
 			t.Fatalf("queue errors: %v %v", firstErr, replacementErr)
 		}
-		if second.payload.Files["HERO_01_123.pld"].Text != "new save" || second.startedAt.Before(retry.retryAt) {
+		if second.payload.Files[fixtureHeroName].Text != "new save" || second.startedAt.Before(retry.retryAt) {
 			t.Fatal("replacement lost to stale failed data or bypassed backoff")
 		}
 		if retry.id != old.id || retry.saveFolder != old.saveFolder || started.retry || started.id != replacement.id || success.id != replacement.id || success.saveFolder != replacement.saveFolder || success.fingerprint != replacement.snapshot.Fingerprint {
@@ -235,7 +235,7 @@ func TestUploaderRetryUsesNewerSnapshotQueuedDuringBackoff(t *testing.T) {
 		if firstErr != nil || replacementErr != nil {
 			t.Fatalf("queue errors: %v %v", firstErr, replacementErr)
 		}
-		if second.payload.Files["HERO_01_123.pld"].Text != "new save" || second.startedAt.Before(retry.retryAt) || started.retry || success.fingerprint != replacement.snapshot.Fingerprint {
+		if second.payload.Files[fixtureHeroName].Text != "new save" || second.startedAt.Before(retry.retryAt) || started.retry || success.fingerprint != replacement.snapshot.Fingerprint {
 			t.Fatal("work accepted during backoff was lost, sent early, or marked as a repeat attempt")
 		}
 	})
@@ -311,7 +311,7 @@ func TestUploaderSupersededFailureDoesNotRejectNewSnapshot(t *testing.T) {
 	if firstErr != nil || replacementErr != nil {
 		t.Fatalf("queue errors: %v %v", firstErr, replacementErr)
 	}
-	if started.id != replacement.id || second.payload.Files["HERO_01_123.pld"].Text != "new save" || success.fingerprint != replacement.snapshot.Fingerprint {
+	if started.id != replacement.id || second.payload.Files[fixtureHeroName].Text != "new save" || success.fingerprint != replacement.snapshot.Fingerprint {
 		t.Fatal("superseded failure rejected or prevented newer pending work")
 	}
 }
@@ -329,7 +329,7 @@ func TestUploaderCancelledQueueDoesNotSubmitWork(t *testing.T) {
 	if !errors.Is(cancelledErr, context.Canceled) || acceptedErr != nil {
 		t.Fatalf("queue errors: %v %v", cancelledErr, acceptedErr)
 	}
-	if request.payload.Files["HERO_01_123.pld"].Text != "send" {
+	if request.payload.Files[fixtureHeroName].Text != "send" {
 		t.Fatal("cancelled work replaced accepted data")
 	}
 }
@@ -490,7 +490,7 @@ func TestRetryDelayPolicy(t *testing.T) {
 }
 
 func fixtureFolderUpdate(id uint64, fingerprint, text string) folderUpdate {
-	return folderUpdate{id: id, saveFolder: "saves", snapshot: saves.Snapshot{Files: map[string]saves.File{"HERO_01_123.pld": {Text: text, Mtime: 1700000000123}}, Fingerprint: fingerprint}}
+	return folderUpdate{id: id, saveFolder: "saves", snapshot: saves.Snapshot{Files: map[string]saves.File{fixtureHeroName: {Text: text, Mtime: 1700000000123}}, Fingerprint: fingerprint}}
 }
 
 func fixtureUploader(t *testing.T) (context.Context, *snapshotUploader, *fakeUploader) {

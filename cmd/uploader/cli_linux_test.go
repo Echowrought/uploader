@@ -195,8 +195,8 @@ func consoleFixture(t *testing.T) (string, string) {
 	if err := os.MkdirAll(folder, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"HERO_01_123.pld", "ACCOUNT_123.pld"} {
-		if err := os.WriteFile(filepath.Join(folder, name), []byte("save data"), 0600); err != nil {
+	for _, name := range []string{"player#123_H01.pld", "player#123_P.pld"} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte("Preload(save data)"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

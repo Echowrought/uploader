@@ -7,7 +7,7 @@ Draft design for a Go application that automatically submits Warcraft III CWG RP
 Confirmed decisions:
 
 - Windows system-tray application distributed to other players.
-- Default save location: `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG2`, resolved through the Windows Documents known folder to support redirection.
+- Default save location: `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG3`, resolved through the Windows Documents known folder to support redirection.
 - Automatically upload existing saves on startup, including first launch; no separate first-upload confirmation.
 - Human-editable `config.json`, successful-upload state, and automatically rotating logs under `%LOCALAPPDATA%\CWGRPGUploader\`.
 - Optional launch at Windows sign-in, controlled from the tray menu.
@@ -48,11 +48,11 @@ Example request structure:
 ```json
 {
   "files": {
-    "HERO_example.pld": {
+    "Player#123_P.pld": {
       "text": "<file contents>",
       "mtime": 1730000000000
     },
-    "ACCOUNT_example.pld": {
+    "Player#123_H01.pld": {
       "text": "<file contents>",
       "mtime": 1730000000000
     }
@@ -62,7 +62,7 @@ Example request structure:
 
 The keys are file basenames. `mtime` is the file modification time in Unix milliseconds.
 
-The server validates submissions against the token-bound account. The client reads `user_hash`, `player`, `heroes`, `replaced`, and `kept_newer`; an accepted submission can report zero heroes when the server kept all newer saves.
+The server validates submissions against the token-bound account. The client reads `user_hash`, `player`, `heroes`, `replaced`, `kept_newer`, `given_up`, `skipped`, `ignored_cwg2`, `verified`, `revision`, and `stored_at`; an accepted submission can report zero heroes when the server kept all newer saves, recorded given-up heroes, or committed a revision.
 
 ## User Experience
 
@@ -116,10 +116,10 @@ failure. Do not assume native Linux Documents maps to a Wine/Proton prefix.
 Only the Windows tray build tries the Documents known folder, including redirected or OneDrive-backed locations, followed by:
 
 ```text
-Warcraft III\CustomMapData\CWG2
+Warcraft III\CustomMapData\CWG3
 ```
 
-The usual unredirected path is `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG2`. Resolve the Documents known folder rather than hardcoding a username or assuming that Documents is always beneath `%USERPROFILE%`.
+The usual unredirected path is `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG3`. Resolve the Documents known folder rather than hardcoding a username or assuming that Documents is always beneath `%USERPROFILE%`.
 
 In the Windows tray build, resolve the Documents default lazily, only for a missing configuration or an omitted `save_folder`; a complete configured override must not depend on Documents discovery succeeding. An explicitly empty or null folder remains invalid.
 
@@ -134,7 +134,7 @@ Missing or inaccessible folders should produce a clear waiting/error status rath
 3. With Automatic uploads enabled, scan eligible files every five seconds. When disabled, scan only to fulfill an explicit Upload now request.
 4. Inventory the bounded directory and check required hero/account names and essential file counts. For every eligible file, track a candidate content hash and quiet-period start plus its last settled text and mtime. Matching observations spanning five seconds promote a candidate. Changed or unreadable candidates never replace settled contents early. Snapshot versions may have settled on different scans.
 5. Require a cached settled version for every current essential filename; until each file has settled at least once, produce no snapshot. Include every essential version first, retaining previous settled data while replacements settle. Supplementary settled versions use remaining capacity; files without an available settled version may be omitted. All reads check identity, size, and modification time. There is no folder-wide consistency check or simultaneous quiet-period requirement.
-6. Keep the complete settled essential set and admitted supplementary versions. Bound the retained payload cache to the same 32 MiB/1,024-version budgets as snapshots; only hashes/times, not candidate payloads, remain while versions settle. Rebuilding can temporarily retain old/new bounded caches. Cache eviction and version updates must not mutate previously returned snapshots. Report save warnings for candidate failures/cached fallback and optional omissions.
+6. Keep the complete settled essential set and admitted supplementary versions. Bound the retained payload cache to the same 10 MiB/250-version budgets as snapshots; only hashes/times, not candidate payloads, remain while versions settle. Rebuilding can temporarily retain old/new bounded caches. Cache eviction and version updates must not mutate previously returned snapshots. Report save warnings for candidate failures/cached fallback and optional omissions.
 7. Compute a deterministic fingerprint of filenames and content hashes, excluding modification times.
 8. The folder poller returns a snapshot when its fingerprint differs from the last emitted snapshot, or when Upload now explicitly requests it. Record the emitted fingerprint when returning the snapshot; the coordinator forwards it directly to the uploader.
 9. The coordinator forwards events to the uploader, which retains only the latest pending snapshot. Folder scanning continues during active uploads.
@@ -149,16 +149,16 @@ Settling checks reduce incomplete reads but cannot guarantee that multiple files
 
 ### Snapshot Rules
 
-- Preserve file basenames. All regular `.pld` files are eligible except `PRIVATE_*`, matched case-insensitively. Include `ACCOUNT_VERIFY_*` and unknown categories when admissible.
-- In CWG3, essential files are the primary `_P.pld` profile and `_Hnn.pld` heroes. Require a profile and at least one hero for the same player, and reject folders containing primary saves for multiple players. Matching sidecars, identity files and recovery copies, plus settings, entitlements and verification files in the selected folder, are supplementary. Unrelated files are excluded. Keep the CWG2 rules for legacy folders: require at least one `HERO_*` and one non-verification `ACCOUNT_*`; account verification, entitlements, settings and legacy files are also essential when present. Unknown eligible CWG2 files are supplementary. Never truncate the essential set.
+- Preserve file basenames. Select only regular, supported CWG3 `.pld` files (excluding `PRIVATE_*`, legacy CWG2 saves `HERO_*`/non-verification `ACCOUNT_*`/`LEGACY_*`/`LASTGOOD_*`, macOS `._*` files, Windows reserved device names, and unrelated `.pld` files), matched case-insensitively.
+- Essential files are the player's primary `_P.pld` profile, `_Hnn.pld` heroes, and `_ID.pld` identity file (grouping titled and untitled saves by BattleTag suffix, and falling back to `_b` backup copies when no main copy of that kind exists). Require a profile and at least one hero for the same player, reject folders containing profile/hero saves for multiple players, and report a clear message when only legacy CWG2 saves are present. Matching `_Ann.pld` sidecars, redundant `_b` recovery copies, `ENTITLEMENTS_*`, `SETTINGS_*`, and `*ACCOUNT_VERIFY*` files are supplementary; verification files never satisfy required profile or hero checks. Never truncate the essential set.
+- Validate every candidate `.pld` file to match the leaderboard's sanitization rules: valid UTF-8, non-empty after trimming an optional leading BOM, no forbidden ASCII control characters, and a Warcraft III Preload signature.
 - Use one settlement/cache mechanism for all eligible files. Keep a candidate hash/time and the last settled text/mtime for each filename; new versions must settle before replacing cached data. Essential files with no settled version block the snapshot; supplementary files with no available settled version are omitted. Prioritize essential cache/snapshot admission. Observe supplementary candidates even while the initial essential gate is closed. Prune deleted names and their versions; new/reappearing essential names reopen the gate. Startup/folder selection creates a fresh cache.
 - Compute SHA-256 for each file's contents, then hash a deterministic, unambiguously encoded, sorted mapping of filenames to content hashes into one snapshot fingerprint. Exclude modification times and warning messages from fingerprints; retain mtimes for stability checks and the upload payload. Supplementary omission/recovery changes the selected file set and can therefore trigger another emission without essential content changes.
 - A hash tree is unnecessary for this small folder. The poller's last-emitted fingerprint is in-memory event deduplication state. Persist only successful-upload history; the coordinator uses a matching successful fingerprint as the poller's initial baseline after restart. Never persist an emitted event as a success.
 - Never omit an essential filename: use its cached settled version when a candidate is changing or fails, or reject the snapshot if no cache exists. Apply the same fallback to supplementary files when capacity permits. Expose filename-specific warnings and a general save-warning count; deduplicate repeated diagnostics in poller logs.
 - Do not follow directory links outside the selected folder.
 - Read direct children only in the first version; do not recurse or follow directory links.
-- Require at least one account file. Include all eligible account files and leave multiple-account validation to the backend.
-- Apply safety limits of 8 MiB per version, 32 MiB per snapshot/cache, 1,024 cached/uploaded versions, and 4,096 directory entries. Snapshot byte budgets apply to settled selected versions, not unsettled candidate totals. Supply safety limits as an explicit per-scanner value policy copied by `NewScanner`; production passes `DefaultLimits`, while boundary tests use smaller policies through the same inventory/read/admission/cache code. Reject invalid policies before I/O, avoid mutable global overrides or a test-mode branch, and keep production-default, full-size file, and multi-batch coverage. Oversized/invalid candidates may retain a valid cached version; without one, an essential file blocks and a supplementary file is omitted. A newly settled essential set exceeding capacity blocks rather than producing a partial snapshot. Admit essential shrinks before growth, then supplementary versions in deterministic filename order; evict optional payloads first. Bound supplementary candidate reads by remaining bytes. Directory enumeration/entry-limit failures remain fatal.
+- Apply safety limits of 1 MiB per version, 10 MiB per snapshot/cache, 250 cached/uploaded versions, and 4,096 directory entries. Snapshot byte budgets apply to settled selected versions, not unsettled candidate totals. Supply safety limits as an explicit per-scanner value policy copied by `NewScanner`; production passes `DefaultLimits`, while boundary tests use smaller policies through the same inventory/read/admission/cache code. Reject invalid policies before I/O, avoid mutable global overrides or a test-mode branch, and keep production-default, full-size file, and multi-batch coverage. Oversized/invalid candidates may retain a valid cached version; without one, an essential file blocks and a supplementary file is omitted. A newly settled essential set exceeding capacity blocks rather than producing a partial snapshot. Admit essential shrinks before growth, then supplementary versions in deterministic filename order; evict optional payloads first. Bound supplementary candidate reads by remaining bytes. Directory enumeration/entry-limit failures remain fatal.
 - Enumerate directories in batches of 128 and sort collected metadata before stability comparisons. Check cancellation during directory enumeration, between files, at file-read entry and after reading contents, and during fingerprinting; propagate verification errors rather than treating them as settling. Scanning remains synchronous, and cancellation cannot interrupt an already-blocked filesystem call.
 
 ## Upload Scheduling and Recovery
@@ -210,7 +210,7 @@ Use a human-editable `config.json`, for example:
 
 ```json
 {
-  "save_folder": "C:\\path\\to\\CWG2",
+  "save_folder": "C:\\path\\to\\CWG3",
   "poll_interval_seconds": 5,
   "upload_automatically": true,
   "proxy_url": ""
@@ -225,9 +225,9 @@ Atomically persist successful-upload state in `%LOCALAPPDATA%\CWGRPGUploader\sta
 
 - The last successfully uploaded snapshot fingerprint, scoped to the selected folder and destination.
 - The last successful upload time.
-- The server-reported player and positive hero count for status display.
+- The server-reported player and non-negative hero count for status display.
 
-Validate history before both loading and saving: require a nonempty save folder, destination, fingerprint, and player, a nonzero upload timestamp, and at least one hero. A missing history file means no previous upload; an invalid existing configuration or history file stops startup without overwriting it.
+Validate history before both loading and saving: require a nonempty save folder, destination, fingerprint, and player, a nonzero upload timestamp, and a non-negative hero count (explicitly present and non-null in `state.json`). A missing history file means no previous upload; an invalid existing configuration or history file stops startup without overwriting it.
 
 ### Proxy Configuration
 
@@ -247,7 +247,7 @@ Use named loggers for the coordinator (`[app]`), poller (`[poller]`), and upload
 
 - Use HTTPS with normal certificate validation.
 - Upload only explicitly eligible save files from the selected folder.
-- Do not upload unrelated non-PLD documents or `PRIVATE_*` saves. Verification `.pld` files are essential data, but do not satisfy the required non-verification account check.
+- Do not upload unrelated non-PLD documents, legacy CWG2 saves, or `PRIVATE_*` saves. Verification `.pld` files are supplementary data and never satisfy the required profile or hero check.
 - Do not log outgoing save contents or create additional local copies by default. Small logged error responses may echo sensitive data; review logs before sharing them.
 - Treat server response text and save filenames as untrusted display data.
 - Make clear that this client is not the leaderboard service and cannot control its storage or publication policies.

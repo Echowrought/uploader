@@ -32,7 +32,7 @@ func TestAppDoesNotReuseHistoryFromAnotherFolderOrDestination(t *testing.T) {
 				cancel()
 				<-done
 
-				if request.payload.Files["HERO_01_123.pld"].Text != "save" || status.History.SaveFolder != application.Config.SaveFolder || status.History.Destination != leaderboard.BaseURL {
+				if request.payload.Files[fixtureHeroName].Text != fixtureSaveText || status.History.SaveFolder != application.Config.SaveFolder || status.History.Destination != leaderboard.BaseURL {
 					t.Fatalf("unrelated history suppressed or misidentified delivery: %+v", status)
 				}
 			})
@@ -97,7 +97,7 @@ func TestAppManualUploadDoesNotEnableAutomaticDetection(t *testing.T) {
 		first := nextRequest(t, ctx, client)
 		first.reply <- uploadReply{result: successfulResult()}
 		_ = awaitStatus(t, ctx, application, "successfully")
-		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld"), []byte("do not send automatically"), 0600)
+		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, fixtureHeroName), []byte("Preload(do not send automatically)"), 0600)
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
 		status := awaitStatus(t, ctx, application, "Automatic uploads off")

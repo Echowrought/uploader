@@ -193,7 +193,7 @@ func TestAppDetectsChangesMadeDuringUpload(t *testing.T) {
 
 		done := startApp(ctx, application)
 		first := nextRequest(t, ctx, client)
-		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld"), []byte("new save contents"), 0600)
+		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, fixtureHeroName), []byte("Preload(new save contents)"), 0600)
 		first.reply <- uploadReply{result: successfulResult()}
 		_ = awaitStatus(t, ctx, application, "successfully")
 		second := nextRequest(t, ctx, client)
@@ -205,7 +205,7 @@ func TestAppDetectsChangesMadeDuringUpload(t *testing.T) {
 		if writeErr != nil {
 			t.Fatal(writeErr)
 		}
-		if first.payload.Files["HERO_01_123.pld"].Text != "save" || second.payload.Files["HERO_01_123.pld"].Text != "new save contents" {
+		if first.payload.Files[fixtureHeroName].Text != fixtureSaveText || second.payload.Files[fixtureHeroName].Text != "Preload(new save contents)" {
 			t.Fatal("changed save was not independently delivered")
 		}
 	})
@@ -276,22 +276,22 @@ func TestAppShutdownPersistsSuccessfulDelivery(t *testing.T) {
 func TestAppSendsFileTextAndUnixMillisecondTimestamps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		application, client := fixtureApp(t)
-		hero := filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld")
-		account := filepath.Join(application.Config.SaveFolder, "ACCOUNT_player_123.pld")
-		if err := os.WriteFile(hero, []byte("hero"), 0600); err != nil {
+		hero := filepath.Join(application.Config.SaveFolder, fixtureHeroName)
+		profile := filepath.Join(application.Config.SaveFolder, fixtureProfileName)
+		if err := os.WriteFile(hero, []byte("Preload(hero)"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(account, []byte("account"), 0600); err != nil {
+		if err := os.WriteFile(profile, []byte("Preload(profile)"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		heroAt, accountAt := time.UnixMilli(1700000000123), time.UnixMilli(1700000000456)
+		heroAt, profileAt := time.UnixMilli(1700000000123), time.UnixMilli(1700000000456)
 		if err := os.Chtimes(hero, heroAt, heroAt); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chtimes(account, accountAt, accountAt); err != nil {
+		if err := os.Chtimes(profile, profileAt, profileAt); err != nil {
 			t.Fatal(err)
 		}
-		want := leaderboard.UploadRequest{Files: map[string]leaderboard.UploadFile{"HERO_01_123.pld": {Text: "hero", Mtime: 1700000000123}, "ACCOUNT_player_123.pld": {Text: "account", Mtime: 1700000000456}}}
+		want := leaderboard.UploadRequest{Files: map[string]leaderboard.UploadFile{fixtureHeroName: {Text: "Preload(hero)", Mtime: 1700000000123}, fixtureProfileName: {Text: "Preload(profile)", Mtime: 1700000000456}}}
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 
@@ -309,8 +309,8 @@ func TestAppSendsFileTextAndUnixMillisecondTimestamps(t *testing.T) {
 func TestAppStripsOnlyLeadingBOMAndPersistsOriginalFingerprint(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		application, client := fixtureApp(t)
-		text := "\ufeffhero\ufeffdata"
-		if err := os.WriteFile(filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld"), []byte(text), 0600); err != nil {
+		text := "\ufeffPreload(hero\ufeffdata)"
+		if err := os.WriteFile(filepath.Join(application.Config.SaveFolder, fixtureHeroName), []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
 		original := readSnapshot(t, application.Config.SaveFolder)
@@ -324,8 +324,46 @@ func TestAppStripsOnlyLeadingBOMAndPersistsOriginalFingerprint(t *testing.T) {
 		cancel()
 		<-done
 
-		if request.payload.Files["HERO_01_123.pld"].Text != "hero\ufeffdata" || status.History.Fingerprint != original.Fingerprint {
+		if request.payload.Files[fixtureHeroName].Text != "Preload(hero\ufeffdata)" || status.History.Fingerprint != original.Fingerprint {
 			t.Fatal("protocol conversion changed BOM normalization or the original fingerprint")
+		}
+	})
+}
+
+func TestAppPersistsZeroHeroGivenUpSnapshot(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		application, client := fixtureApp(t)
+		var logs bytes.Buffer
+		application.Logger = log.New(&logs, "", 0)
+		snapshot := readSnapshot(t, application.Config.SaveFolder)
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+
+		done := startApp(ctx, application)
+		request := nextRequest(t, ctx, client)
+		request.reply <- uploadReply{result: leaderboard.Result{
+			Player:   "Player#123",
+			Heroes:   0,
+			UserHash: json.RawMessage(`784815265`),
+			GivenUp:  []json.RawMessage{json.RawMessage(`"Frenzy"`)},
+			Revision: 4,
+			Verified: true,
+		}}
+		status := awaitStatus(t, ctx, application, "0 heroes successfully uploaded")
+		cancel()
+		<-done
+		persisted, err := storage.LoadUploadState(application.Dir)
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertUploadHistoryEqual(t, persisted, status.History)
+		if persisted.Fingerprint != snapshot.Fingerprint || persisted.Heroes != 0 || persisted.Player != "Player#123" {
+			t.Fatalf("zero-hero upload history was not persisted cleanly: %+v", persisted)
+		}
+		if !strings.Contains(logs.String(), "upload succeeded: 0 heroes, revision 4, 1 given up") {
+			t.Fatalf("missing summary in upload log: %s", logs.String())
 		}
 	})
 }
@@ -361,11 +399,18 @@ func fixtureApp(t *testing.T) (*App, *fakeUploader) {
 	client := &fakeUploader{requests: make(chan uploadRequest, 8)}
 	return &App{Dir: t.TempDir(), Config: storage.Config{SaveFolder: folder, PollSeconds: 1, Automatic: true}, Client: client, Logger: log.New(io.Discard, "", 0), Commands: make(chan Command, 8), Updates: make(chan Status, 1)}, client
 }
+
+const (
+	fixtureHeroName    = "player#123_H01.pld"
+	fixtureProfileName = "player#123_P.pld"
+	fixtureSaveText    = "Preload(save)"
+)
+
 func fixtureSaveFolder(t *testing.T) string {
 	t.Helper()
 	folder := t.TempDir()
-	for _, name := range []string{"HERO_01_123.pld", "ACCOUNT_player_123.pld"} {
-		if err := os.WriteFile(filepath.Join(folder, name), []byte("save"), 0600); err != nil {
+	for _, name := range []string{fixtureHeroName, fixtureProfileName} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(fixtureSaveText), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

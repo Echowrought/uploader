@@ -265,8 +265,27 @@ func TestLoadUploadStateAllowsMissingHistory(t *testing.T) {
 	}
 }
 
+func TestLoadUploadStateAllowsZeroHeroes(t *testing.T) {
+	dir := t.TempDir()
+	want := UploadState{SaveFolder: "saves", Destination: "server", Fingerprint: "existing", UploadedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC), Player: "Player#123", Heroes: 0}
+
+	saveErr := SaveUploadState(dir, want)
+	got, loadErr := LoadUploadState(dir)
+
+	if saveErr != nil || loadErr != nil {
+		t.Fatalf("errors: save=%v load=%v", saveErr, loadErr)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v; want %+v", got, want)
+	}
+}
+
 func TestLoadUploadStateRejectsInvalidDocuments(t *testing.T) {
-	for _, body := range []string{"null", "{}", "[]", "{"} {
+	for _, body := range []string{
+		"null", "{}", "[]", "{",
+		`{"save_folder":"saves","destination":"server","fingerprint":"existing","uploaded_at":"2025-01-01T00:00:00Z","player":"Player"}`,
+		`{"save_folder":"saves","destination":"server","fingerprint":"existing","uploaded_at":"2025-01-01T00:00:00Z","player":"Player","heroes":null}`,
+	} {
 		t.Run(body, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "state.json")

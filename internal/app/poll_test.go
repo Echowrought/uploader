@@ -18,8 +18,8 @@ import (
 
 func TestFolderPollerUsesProductionFileLimit(t *testing.T) {
 	folder := fixtureSaveFolder(t)
-	text := strings.Repeat("x", 65)
-	if err := os.WriteFile(filepath.Join(folder, "HERO_01_123.pld"), []byte(text), 0600); err != nil {
+	text := "Preload()" + strings.Repeat("x", 56)
+	if err := os.WriteFile(filepath.Join(folder, fixtureHeroName), []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
 	poller := newFolderPoller(folder, "", log.New(io.Discard, "", 0))
@@ -28,7 +28,7 @@ func TestFolderPollerUsesProductionFileLimit(t *testing.T) {
 	poller.poll(t.Context(), now, true)
 	event := poller.poll(t.Context(), now.Add(5*time.Second), true)
 
-	if event.kind != pollUpdated || event.update == nil || event.update.snapshot.Files["HERO_01_123.pld"].Text != text {
+	if event.kind != pollUpdated || event.update == nil || event.update.snapshot.Files[fixtureHeroName].Text != text {
 		t.Fatalf("production poller rejected valid save contents: %+v", event)
 	}
 }
@@ -106,7 +106,7 @@ func TestFolderPollerReturnsChangedSnapshot(t *testing.T) {
 
 	poller.poll(t.Context(), now, true)
 	first := poller.poll(t.Context(), now.Add(5*time.Second), true)
-	writeErr := os.WriteFile(filepath.Join(folder, "HERO_01_123.pld"), []byte("newer save data"), 0600)
+	writeErr := os.WriteFile(filepath.Join(folder, fixtureHeroName), []byte("Preload(newer save data)"), 0600)
 	pending := poller.poll(t.Context(), now.Add(6*time.Second), true)
 	second := poller.poll(t.Context(), now.Add(11*time.Second), true)
 
@@ -116,7 +116,7 @@ func TestFolderPollerReturnsChangedSnapshot(t *testing.T) {
 	if first.update == nil || second.update == nil || pending.kind != pollStable || pending.update != nil {
 		t.Fatal("changed contents did not settle independently")
 	}
-	if first.update.snapshot.Files["HERO_01_123.pld"].Text != "save" || second.update.snapshot.Files["HERO_01_123.pld"].Text != "newer save data" || first.update.snapshot.Fingerprint == second.update.snapshot.Fingerprint {
+	if first.update.snapshot.Files[fixtureHeroName].Text != fixtureSaveText || second.update.snapshot.Files[fixtureHeroName].Text != "Preload(newer save data)" || first.update.snapshot.Fingerprint == second.update.snapshot.Fingerprint {
 		t.Fatal("changed snapshot was lost or mutated the previous emission")
 	}
 }
@@ -128,7 +128,7 @@ func TestFolderPollerTimestampChangeDoesNotEmitSnapshot(t *testing.T) {
 
 	poller.poll(t.Context(), now, true)
 	first := poller.poll(t.Context(), now.Add(5*time.Second), true)
-	touchErr := os.Chtimes(filepath.Join(folder, "HERO_01_123.pld"), at, at)
+	touchErr := os.Chtimes(filepath.Join(folder, fixtureHeroName), at, at)
 	repeated := poller.poll(t.Context(), now.Add(10*time.Second), true)
 
 	if touchErr != nil {
@@ -146,7 +146,7 @@ func TestFolderPollerAutomaticOffDoesNotEmitFurtherChanges(t *testing.T) {
 	poller.requestEmission()
 	poller.poll(t.Context(), now, false)
 	first := poller.poll(t.Context(), now.Add(5*time.Second), false)
-	writeErr := os.WriteFile(filepath.Join(folder, "HERO_01_123.pld"), []byte("changed save"), 0600)
+	writeErr := os.WriteFile(filepath.Join(folder, fixtureHeroName), []byte("Preload(changed save)"), 0600)
 	disabled := poller.poll(t.Context(), now.Add(6*time.Second), false)
 	later := poller.poll(t.Context(), now.Add(12*time.Second), false)
 
@@ -206,7 +206,7 @@ func TestFolderPollerReportsWarningsWithoutReemittingCore(t *testing.T) {
 	var logs bytes.Buffer
 	poller := newFolderPoller(folder, "", log.New(&logs, "", 0))
 	now := time.Now()
-	path := filepath.Join(folder, "MISC_bad.pld")
+	path := filepath.Join(folder, "SETTINGS_bad.pld")
 
 	poller.poll(t.Context(), now, true)
 	first := poller.poll(t.Context(), now.Add(5*time.Second), true)
@@ -222,7 +222,7 @@ func TestFolderPollerReportsWarningsWithoutReemittingCore(t *testing.T) {
 	if first.update == nil || invalid.kind != pollStable || invalid.update != nil || repeated.kind != pollStable || repeated.update != nil || recovered.kind != pollStable || recovered.update != nil || len(invalid.warnings) != 1 || len(recovered.warnings) != 0 {
 		t.Fatal("supplementary warning reemitted core data or did not recover")
 	}
-	if strings.Count(logs.String(), "save warnings:") != 1 || !strings.Contains(logs.String(), "MISC_bad.pld") || !strings.Contains(logs.String(), "UTF-8") {
+	if strings.Count(logs.String(), "save warnings:") != 1 || !strings.Contains(logs.String(), "SETTINGS_bad.pld") || !strings.Contains(logs.String(), "UTF-8") {
 		t.Fatalf("warning diagnostics were lost or repeatedly logged: %s", logs.String())
 	}
 }
@@ -250,7 +250,7 @@ func TestFolderPollerNewContentsRestartObservationTime(t *testing.T) {
 	poller.poll(t.Context(), now, true)
 	poller.poll(t.Context(), now.Add(5*time.Second), true)
 	initial := poller.poll(t.Context(), now.Add(6*time.Second), true)
-	writeErr := os.WriteFile(filepath.Join(folder, "HERO_01_123.pld"), []byte("new contents"), 0600)
+	writeErr := os.WriteFile(filepath.Join(folder, fixtureHeroName), []byte("Preload(new contents)"), 0600)
 	poller.poll(t.Context(), now.Add(10*time.Second), true)
 	poller.poll(t.Context(), now.Add(15*time.Second), true)
 	after := poller.poll(t.Context(), now.Add(16*time.Second), true)
@@ -281,14 +281,14 @@ func TestFolderPollerPauseRestartsObservationTime(t *testing.T) {
 func TestFolderPollerScanFailureRestartsObservationTime(t *testing.T) {
 	folder, poller := fixtureFolderPoller(t)
 	now := time.Now()
-	path := filepath.Join(folder, "ACCOUNT_player_123.pld")
+	path := filepath.Join(folder, fixtureProfileName)
 
 	poller.poll(t.Context(), now, true)
 	poller.poll(t.Context(), now.Add(5*time.Second), true)
 	initial := poller.poll(t.Context(), now.Add(6*time.Second), true)
 	removeErr := os.Remove(path)
 	failed := poller.poll(t.Context(), now.Add(10*time.Second), true)
-	writeErr := os.WriteFile(path, []byte("save"), 0600)
+	writeErr := os.WriteFile(path, []byte(fixtureSaveText), 0600)
 	poller.poll(t.Context(), now.Add(20*time.Second), true)
 	recovered := poller.poll(t.Context(), now.Add(25*time.Second), true)
 

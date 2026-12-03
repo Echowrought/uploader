@@ -1,6 +1,7 @@
 package saves
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,8 +11,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
-	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -19,6 +20,9 @@ import (
 var ErrSettling = errors.New("waiting for saves to settle")
 
 const directoryBatchSize = 128
+
+// Match Warcraft III Preload save markers required by upload-sanitize.js.
+var pldSignature = regexp.MustCompile(`\b(?:function\s+PreloadFiles|PreloadStart\s*\(|Preload\s*\(|SetPlayerTechMaxAllowed\s*\(|BlzSetAbilityTooltip\s*\()`)
 
 // Limits bounds filesystem enumeration, reads, snapshots, and retained payloads.
 // Pass a policy to NewScanner; it is copied and remains fixed for that scanner.
@@ -29,9 +33,10 @@ type Limits struct {
 	SnapshotBytes    int64
 }
 
-// DefaultLimits returns the production safety policy by value.
+// DefaultLimits returns the production safety policy by value, matching the
+// leaderboard's upload-sanitize.js limits (250 files, 1 MiB/file, 10 MiB total).
 func DefaultLimits() Limits {
-	return Limits{DirectoryEntries: 4096, SaveFiles: 1024, FileBytes: 8 << 20, SnapshotBytes: 32 << 20}
+	return Limits{DirectoryEntries: 4096, SaveFiles: 250, FileBytes: 1 << 20, SnapshotBytes: 10 << 20}
 }
 
 // Scanner reads direct children and caches the last settled version of each
@@ -84,11 +89,11 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err := s.limits.validate(); err != nil {
 		return Snapshot{}, err
 	}
-	entries, err := inventory(ctx, s.Folder, s.limits.DirectoryEntries)
+	entries, hasCWG2, err := inventory(ctx, s.Folder, s.limits.DirectoryEntries)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	core, extra, err := selectFiles(entries, filepath.Base(s.Folder), s.limits.SaveFiles)
+	core, extra, err := selectFiles(entries, hasCWG2, s.limits.SaveFiles)
 	s.pruneSettlements(entries)
 	if err != nil {
 		return Snapshot{}, err
@@ -232,37 +237,6 @@ func (result *scanResult) fits(file *File) bool {
 	return len(result.files) < result.limits.SaveFiles && result.bytes+settledSize(file) <= result.limits.SnapshotBytes
 }
 
-// Selection order must not depend on the filesystem's enumeration order.
-func splitFiles(entries []metadata) (core, extra []metadata) {
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
-	for _, m := range entries {
-		if essential(m.Name) {
-			core = append(core, m)
-		} else {
-			extra = append(extra, m)
-		}
-	}
-	return core, extra
-}
-
-// Required names/counts are known before reading. Byte budgets apply to settled
-// versions, not to newer on-disk candidates which may never enter a snapshot.
-func validateEssential(files []metadata, maxFiles int) error {
-	hero, account := false, false
-	for _, m := range files {
-		upper := strings.ToUpper(m.Name)
-		hero = hero || strings.HasPrefix(upper, heroPrefix)
-		account = account || (strings.HasPrefix(upper, accountPrefix) && !strings.HasPrefix(upper, accountVerificationPrefix))
-	}
-	if !hero || !account {
-		return fmt.Errorf("waiting for %s and %s .pld files", heroPrefix, accountPrefix)
-	}
-	if len(files) > maxFiles {
-		return fmt.Errorf("essential save set exceeds %d eligible files safety limit", maxFiles)
-	}
-	return nil
-}
-
 func (s *Scanner) observe(ctx context.Context, m metadata, previous fileSettlement, now time.Time) (fileSettlement, error) {
 	next := previous
 	if m.err != nil {
@@ -315,32 +289,39 @@ type metadata struct {
 	err      error
 }
 
-func inventory(ctx context.Context, folder string, maxEntries int) ([]metadata, error) {
+func inventory(ctx context.Context, folder string, maxEntries int) ([]metadata, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	dir, err := os.Open(folder)
 	if err != nil {
-		return nil, fmt.Errorf("read save folder: %w", err)
+		return nil, false, fmt.Errorf("read save folder: %w", err)
 	}
 	defer dir.Close()
 	result := make([]metadata, 0)
+	hasCWG2 := false
 	count := 0
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		entries, err := dir.ReadDir(directoryBatchSize)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("read save folder: %w", err)
+			return nil, false, fmt.Errorf("read save folder: %w", err)
 		}
 		count += len(entries)
 		if count > maxEntries {
-			return nil, fmt.Errorf("save folder exceeds %d directory entries safety limit", maxEntries)
+			return nil, false, fmt.Errorf("save folder exceeds %d directory entries safety limit", maxEntries)
 		}
 		for _, entry := range entries {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, false, err
+			}
+			if isCWG2Save(entry.Name()) {
+				if info, infoErr := entry.Info(); infoErr == nil && info.Mode().IsRegular() {
+					hasCWG2 = true
+				}
+				continue
 			}
 			if !eligible(entry.Name()) {
 				continue
@@ -359,12 +340,7 @@ func inventory(ctx context.Context, folder string, maxEntries int) ([]metadata, 
 			break
 		}
 	}
-	return result, nil
-}
-
-func eligible(name string) bool {
-	upper := strings.ToUpper(name)
-	return strings.HasSuffix(upper, ".PLD") && !strings.HasPrefix(upper, "PRIVATE_")
+	return result, hasCWG2, nil
 }
 
 func readFile(ctx context.Context, path string, expected metadata, maxBytes int64) (string, error) {
@@ -407,10 +383,29 @@ func readFile(ctx context.Context, path string, expected metadata, maxBytes int6
 	if !after.Mode().IsRegular() || !os.SameFile(opened, after) || after.Size() != expected.Size || !after.ModTime().Equal(expected.Modified) {
 		return "", ErrSettling
 	}
-	if !utf8.Valid(data) {
-		return "", errors.New("save is not valid UTF-8")
+	if err := validatePLDContent(data); err != nil {
+		return "", err
 	}
 	return string(data), nil
+}
+
+func validatePLDContent(data []byte) error {
+	if !utf8.Valid(data) {
+		return errors.New("save is not valid UTF-8")
+	}
+	content := bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
+	if len(content) == 0 {
+		return errors.New("save is empty")
+	}
+	for _, b := range content {
+		if (b < 0x20 && b != '\t' && b != '\n' && b != '\r') || b == 0x7f {
+			return errors.New("save contains forbidden control characters")
+		}
+	}
+	if !pldSignature.Match(content) {
+		return errors.New("save is not a valid Warcraft III .pld file")
+	}
+	return nil
 }
 
 func (limits Limits) validate() error {

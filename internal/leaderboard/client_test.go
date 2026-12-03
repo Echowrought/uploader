@@ -17,17 +17,21 @@ import (
 
 func TestClientUploadsRequest(t *testing.T) {
 	var captured UploadRequest
-	var method, path, contentType, userAgent string
+	var method, path, contentType, userAgent, authorization string
 	var decodeErr error
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method, path, contentType = r.Method, r.URL.Path, r.Header.Get("Content-Type")
 		userAgent = r.UserAgent()
+		authorization = r.Header.Get("Authorization")
 		decodeErr = json.NewDecoder(r.Body).Decode(&captured)
-		_, _ = w.Write([]byte(`{"player":"Player","heroes":1,"user_hash":"123","replaced":[],"kept_newer":[]}`))
+		_, _ = w.Write([]byte(`{"player":"Player#123","heroes":1,"user_hash":784815265,"replaced":["Frenzy"],"kept_newer":[],"given_up":[],"skipped":[],"ignored_cwg2":0,"verified":true,"revision":3,"stored_at":1700000000999}`))
 	}))
 	defer server.Close()
 	client := Client{HTTP: server.Client(), URL: server.URL}
-	request := UploadRequest{Files: map[string]UploadFile{"HERO_01_123.pld": {Text: "save", Mtime: 1700000000123}}}
+	request := UploadRequest{Files: map[string]UploadFile{
+		"Player#123_P.pld":   {Text: "Preload(profile)", Mtime: 1700000000100},
+		"Player#123_H01.pld": {Text: "Preload(hero)", Mtime: 1700000000123},
+	}}
 	wantUserAgent := "CWGRPGUploader/" + buildinfo.Version
 
 	result, err := uploadForTest(client, context.Background(), request)
@@ -38,13 +42,13 @@ func TestClientUploadsRequest(t *testing.T) {
 	if method != "POST" || path != "/api/uploader/upload" || contentType != "application/json" {
 		t.Fatal("incorrect upload request")
 	}
-	if userAgent != wantUserAgent {
-		t.Fatalf("User-Agent = %q; want %q", userAgent, wantUserAgent)
+	if userAgent != wantUserAgent || authorization != "Bearer "+strings.Repeat("xY", 21)+"Z" {
+		t.Fatalf("headers: User-Agent=%q Authorization=%q", userAgent, authorization)
 	}
-	if captured.Files["HERO_01_123.pld"] != request.Files["HERO_01_123.pld"] {
+	if captured.Files["Player#123_H01.pld"] != request.Files["Player#123_H01.pld"] || captured.Files["Player#123_P.pld"] != request.Files["Player#123_P.pld"] {
 		t.Fatal("payload changed")
 	}
-	if result.Player != "Player" || result.Heroes != 1 {
+	if result.Player != "Player#123" || result.Heroes != 1 || string(result.UserHash) != "784815265" || !result.Verified || result.Revision != 3 || result.StoredAt != 1700000000999 || len(result.Replaced) != 1 {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 }
@@ -223,14 +227,99 @@ func TestClientErrorBodyLoggingSizeLimit(t *testing.T) {
 }
 
 func TestClientRejectsUnrecognizedSuccess(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"ok":true}`)) }))
-	defer server.Close()
-	client := Client{HTTP: server.Client(), URL: server.URL}
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"ok only", `{"ok":true}`},
+		{"missing player", `{"heroes":1,"user_hash":123,"revision":1}`},
+		{"missing heroes", `{"player":"Player#123","user_hash":123,"kept_newer":["Frenzy"],"revision":1}`},
+		{"null heroes", `{"player":"Player#123","heroes":null,"user_hash":123,"kept_newer":["Frenzy"],"revision":1}`},
+		{"negative heroes", `{"player":"Player#123","heroes":-1,"user_hash":123,"revision":1}`},
+		{"bare zero heroes", `{"player":"Player#123","heroes":0,"user_hash":123}`},
+		{"missing user_hash", `{"player":"Player#123","heroes":1,"revision":1}`},
+		{"null user_hash", `{"player":"Player#123","heroes":1,"user_hash":null,"revision":1}`},
+		{"empty user_hash", `{"player":"Player#123","heroes":1,"user_hash":"","revision":1}`},
+		{"negative user_hash", `{"player":"Player#123","heroes":1,"user_hash":-1,"revision":1}`},
+		{"negative revision", `{"player":"Player#123","heroes":1,"user_hash":123,"revision":-1}`},
+		{"negative ignored_cwg2", `{"player":"Player#123","heroes":1,"user_hash":123,"ignored_cwg2":-1}`},
+		{"negative stored_at", `{"player":"Player#123","heroes":1,"user_hash":123,"stored_at":-1}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := Client{URL: "https://fixture.invalid", HTTP: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				r.Body.Close()
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})}}
 
-	_, err := uploadForTest(client, context.Background(), UploadRequest{})
+			_, err := uploadForTest(client, context.Background(), UploadRequest{})
 
-	if err == nil {
-		t.Fatal("unrecognized success was accepted")
+			if err == nil {
+				t.Fatalf("unrecognized success %s was accepted", tc.body)
+			}
+		})
+	}
+}
+
+func TestClientAcceptsZeroHeroUploadOutcomes(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"kept newer", `{"player":"Player#123","user_hash":784815265,"heroes":0,"replaced":[],"kept_newer":["Frenzy"],"given_up":[],"skipped":[],"ignored_cwg2":0,"verified":true,"revision":2,"stored_at":1700000000123}`},
+		{"given up", `{"player":"Player#123","user_hash":784815265,"heroes":0,"replaced":[],"kept_newer":[],"given_up":["Frenzy"],"skipped":[],"ignored_cwg2":1,"verified":true,"revision":2,"stored_at":1700000000123}`},
+		{"committed revision", `{"player":"Player#123","user_hash":784815265,"heroes":0,"replaced":[],"kept_newer":[],"given_up":[],"skipped":[],"ignored_cwg2":0,"verified":true,"revision":1,"stored_at":1700000000123}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := Client{URL: "https://fixture.invalid", HTTP: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				r.Body.Close()
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})}}
+
+			result, err := uploadForTest(client, context.Background(), UploadRequest{})
+
+			if err != nil {
+				t.Fatalf("valid zero-hero response rejected: %v", err)
+			}
+			if result.Player != "Player#123" || result.Heroes != 0 {
+				t.Fatalf("unexpected result: %+v", result)
+			}
+		})
+	}
+}
+
+func TestClientClassifiesPayloadTooLargeAndServiceUnavailable(t *testing.T) {
+	cases := []struct {
+		name       string
+		status     int
+		retryAfter string
+		body       string
+		wantRetry  bool
+		wantAfter  time.Duration
+	}{
+		{"payload too large", http.StatusRequestEntityTooLarge, "", `{"error":"Your save folder is larger than 10 MB, so it wasn't uploaded."}`, false, 0},
+		{"maintenance", http.StatusServiceUnavailable, "300", `{"error":"The leaderboard is under maintenance.","maintenance":true}`, true, 300 * time.Second},
+		{"uploads paused", http.StatusServiceUnavailable, "", `{"error":"Uploads are paused.","uploads_paused":true}`, true, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := make(http.Header)
+			if tc.retryAfter != "" {
+				headers.Set("Retry-After", tc.retryAfter)
+			}
+			client := Client{URL: "https://fixture.invalid", HTTP: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				r.Body.Close()
+				return &http.Response{StatusCode: tc.status, Header: headers, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})}}
+
+			_, err := uploadForTest(client, context.Background(), UploadRequest{})
+
+			var uploadError *UploadError
+			if !errors.As(err, &uploadError) || uploadError.Retry != tc.wantRetry || uploadError.After != tc.wantAfter {
+				t.Fatalf("unexpected error: %+v", err)
+			}
+		})
 	}
 }
 

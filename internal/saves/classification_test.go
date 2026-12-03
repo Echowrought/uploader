@@ -10,32 +10,41 @@ import (
 	"time"
 )
 
-func TestEssentialClassifiesKnownCategories(t *testing.T) {
+func TestEligibleClassifiesCWG3AndUnsafeFilenames(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		want bool
 	}{
-		{"HERO_01_123.pld", true},
-		{"ACCOUNT_player_123.pld", true},
-		{"ACCOUNT_VERIFY_123.pld", true},
+		{"player#123_P.pld", true},
+		{"PLAYER#123_h01.PLD", true},
+		{"player#123_ID.pld", true},
+		{"player#123_A01.pld", true},
+		{"player#123_H01_b.pld", true},
+		{"Creator_of_Dimensions_player#123_H07.pld", true},
 		{"ENTITLEMENTS_player_123.pld", true},
 		{"SETTINGS_player.pld", true},
-		{"LEGACY_player.pld", true},
-		{"hero_01_123.PLD", true},
-		{"account_player_123.PLD", true},
-		{"account_verify_123.PLD", true},
-		{"entitlements_player_123.PLD", true},
-		{"settings_player.PLD", true},
-		{"legacy_player.PLD", true},
+		{"ACCOUNT_VERIFY_123.pld", true},
+		{"player#123_ACCOUNT_VERIFY.PLD", true},
+		{"HERO_01_123.pld", false},
+		{"ACCOUNT_player_123.pld", false},
+		{"LEGACY_player.pld", false},
+		{"LASTGOOD_player.pld", false},
+		{"SETTINGS2_player.pld", false},
 		{"MISC_player.pld", false},
-		{"SETTINGSOTHER_player.pld", false},
 		{"PRIVATE_DATA.pld", false},
+		{"PRIVATE_player#123_P.pld", false},
+		{"._player#123_P.pld", false},
+		{"CON.pld", false},
+		{"nul.pld", false},
+		{"COM1.pld", false},
+		{"LPT9.pld", false},
+		{"player#123_P.txt", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := essential(tc.name)
+			got := eligible(tc.name)
 
 			if got != tc.want {
-				t.Fatalf("essential(%q) = %v; want %v", tc.name, got, tc.want)
+				t.Fatalf("eligible(%q) = %v; want %v", tc.name, got, tc.want)
 			}
 		})
 	}
@@ -43,31 +52,47 @@ func TestEssentialClassifiesKnownCategories(t *testing.T) {
 
 func TestSelectionOrdersScrambledInventoryWithinEachCategory(t *testing.T) {
 	entries := []metadata{
-		{Name: "MISC_z.pld"}, {Name: "HERO_z.pld"},
-		{Name: "MISC_a.pld"}, {Name: "ACCOUNT_player.pld"},
-		{Name: "MISC_m.pld"}, {Name: "HERO_a.pld"},
+		{Name: "SETTINGS_z.pld"},
+		{Name: "player#123_H02.pld"},
+		{Name: "ENTITLEMENTS_a.pld"},
+		{Name: "player#123_P.pld"},
+		{Name: "player#123_A01.pld"},
+		{Name: "player#123_H01.pld"},
+		{Name: "player#123_ID.pld"},
+		{Name: "player#123_H01_b.pld"},
 	}
 
-	core, extra := splitFiles(entries)
+	core, extra, err := selectFiles(entries, false, 16)
 
-	wantCore := []metadata{{Name: "ACCOUNT_player.pld"}, {Name: "HERO_a.pld"}, {Name: "HERO_z.pld"}}
-	wantExtra := []metadata{{Name: "MISC_a.pld"}, {Name: "MISC_m.pld"}, {Name: "MISC_z.pld"}}
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCore := []metadata{
+		{Name: "player#123_H01.pld"},
+		{Name: "player#123_H02.pld"},
+		{Name: "player#123_ID.pld"},
+		{Name: "player#123_P.pld"},
+	}
+	wantExtra := []metadata{
+		{Name: "ENTITLEMENTS_a.pld"},
+		{Name: "SETTINGS_z.pld"},
+		{Name: "player#123_A01.pld"},
+		{Name: "player#123_H01_b.pld"},
+	}
 	if !reflect.DeepEqual(core, wantCore) || !reflect.DeepEqual(extra, wantExtra) {
 		t.Fatalf("core=%v extra=%v; selection depends on enumeration order", core, extra)
 	}
 }
 
-func TestScannerKnownCategoryWithoutSettledVersionBlocksSnapshot(t *testing.T) {
-	// Classification is tested for every category above. Exercise the scanner's
-	// use of that classification with one mixed-case, non-hero example.
-	const name = "account_verify_extra.PLD"
+func TestScannerEssentialIDWithoutSettledVersionBlocksSnapshot(t *testing.T) {
+	const name = "player#123_ID.PLD"
 	folder := fixtureFolder(t)
 	scanner := NewScanner(folder, 5*time.Second, DefaultLimits())
 	now := time.Now()
 
 	_, _ = scanner.Scan(context.Background(), now)
 	_, initialErr := scanner.Scan(context.Background(), now.Add(5*time.Second))
-	writeFixture(t, filepath.Join(folder, name), "new essential data")
+	writeFixture(t, filepath.Join(folder, name), "Preload(new essential id)")
 	blocked, pendingErr := scanner.Scan(context.Background(), now.Add(6*time.Second))
 	snapshot, settledErr := scanner.Scan(context.Background(), now.Add(11*time.Second))
 
@@ -77,17 +102,16 @@ func TestScannerKnownCategoryWithoutSettledVersionBlocksSnapshot(t *testing.T) {
 	if blocked.Files != nil || blocked.Fingerprint != "" {
 		t.Fatal("unsettled essential category was omitted from a partial snapshot")
 	}
-	if len(snapshot.Files) != 3 || snapshot.Files[name].Text != "new essential data" || len(snapshot.Warnings) != 0 {
+	if len(snapshot.Files) != 3 || snapshot.Files[name].Text != "Preload(new essential id)" || len(snapshot.Warnings) != 0 {
 		t.Fatalf("settled essential category was not included: %+v", snapshot)
 	}
 }
 
-func TestScannerInvalidKnownCategoryWithoutCacheBlocksSnapshot(t *testing.T) {
+func TestScannerInvalidEssentialCategoryWithoutCacheBlocksSnapshot(t *testing.T) {
 	for _, name := range []string{
-		"ACCOUNT_VERIFY_123.pld",
-		"ENTITLEMENTS_player_123.pld",
-		"SETTINGS_player.pld",
-		"LEGACY_player.pld",
+		"player#123_H02.pld",
+		"player#123_ID.pld",
+		"Creator_of_Dimensions_player#123_P.pld",
 	} {
 		t.Run(name, func(t *testing.T) {
 			folder := fixtureFolder(t)
@@ -106,17 +130,16 @@ func TestScannerInvalidKnownCategoryWithoutCacheBlocksSnapshot(t *testing.T) {
 	}
 }
 
-func TestScannerInvalidKnownCategoryRetainsSettledVersion(t *testing.T) {
+func TestScannerInvalidEssentialCategoryRetainsSettledVersion(t *testing.T) {
 	for _, name := range []string{
-		"ACCOUNT_VERIFY_123.pld",
-		"ENTITLEMENTS_player_123.pld",
-		"SETTINGS_player.pld",
-		"LEGACY_player.pld",
+		"player#123_H02.pld",
+		"player#123_ID.pld",
+		"Creator_of_Dimensions_player#123_P.pld",
 	} {
 		t.Run(name, func(t *testing.T) {
 			folder := fixtureFolder(t)
 			path := filepath.Join(folder, name)
-			writeFixture(t, path, "settled essential data")
+			writeFixture(t, path, "Preload(settled essential)")
 			scanner := NewScanner(folder, 0, DefaultLimits())
 			now := time.Now()
 
@@ -128,7 +151,7 @@ func TestScannerInvalidKnownCategoryRetainsSettledVersion(t *testing.T) {
 			if initialErr != nil || fallbackErr != nil {
 				t.Fatalf("scan errors: %v, %v", initialErr, fallbackErr)
 			}
-			if len(fallback.Files) != 3 || fallback.Files[name].Text != "settled essential data" || fallback.Fingerprint != first.Fingerprint {
+			if len(fallback.Files) != 3 || fallback.Files[name].Text != "Preload(settled essential)" || fallback.Fingerprint != first.Fingerprint {
 				t.Fatal("invalid candidate displaced or omitted the settled essential version")
 			}
 			if len(fallback.Warnings) != 1 || !strings.Contains(fallback.Warnings[0], name) || !strings.Contains(fallback.Warnings[0], "use settled save") {

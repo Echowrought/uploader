@@ -17,7 +17,7 @@ func TestAppReportsSupplementaryWarningsDuringRetryWithoutReemittingCore(t *test
 		application, client := fixtureApp(t)
 		var logs bytes.Buffer
 		application.Logger = log.New(&logs, "", 0)
-		path := filepath.Join(application.Config.SaveFolder, "MISC_bad.pld")
+		path := filepath.Join(application.Config.SaveFolder, "SETTINGS_bad.pld")
 		ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 		defer cancel()
 
@@ -45,7 +45,7 @@ func TestAppReportsSupplementaryWarningsDuringRetryWithoutReemittingCore(t *test
 		if !strings.Contains(menu.Detection.Title, "Save warnings: 1") || !strings.Contains(menu.Upload.Title, "Retry at") || recovered.DetectionWarnings != 0 || len(client.requests) != 0 {
 			t.Fatal("warning hid delivery, did not recover, or reemitted unchanged core saves")
 		}
-		if strings.Count(logs.String(), "snapshot accepted:") != 1 || strings.Count(logs.String(), "save warnings:") != 1 || !strings.Contains(logs.String(), "MISC_bad.pld") || !strings.Contains(logs.String(), "UTF-8") {
+		if strings.Count(logs.String(), "snapshot accepted:") != 1 || strings.Count(logs.String(), "save warnings:") != 1 || !strings.Contains(logs.String(), "SETTINGS_bad.pld") || !strings.Contains(logs.String(), "UTF-8") {
 			t.Fatalf("warnings/unchanged core were not deduplicated: %s", logs.String())
 		}
 	})

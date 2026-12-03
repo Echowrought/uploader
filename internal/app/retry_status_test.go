@@ -55,13 +55,13 @@ func TestAppDoesNotMarkNewSnapshotFirstAttemptAsRetry(t *testing.T) {
 		application, client := fixtureApp(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
-		path := filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld")
+		path := filepath.Join(application.Config.SaveFolder, fixtureHeroName)
 
 		done := startApp(ctx, application)
 		first := nextRequest(t, ctx, client)
 		first.reply <- uploadReply{err: &leaderboard.UploadError{Message: "offline", Retry: true, After: 15 * time.Second}}
 		waiting := awaitStatus(t, ctx, application, "Retry at")
-		writeErr := os.WriteFile(path, []byte("new hero snapshot"), 0600)
+		writeErr := os.WriteFile(path, []byte("Preload(new hero snapshot)"), 0600)
 		next := nextRequest(t, ctx, client)
 		started := awaitStatus(t, ctx, application, "Uploading saves")
 		next.reply <- uploadReply{result: successfulResult()}
@@ -75,7 +75,7 @@ func TestAppDoesNotMarkNewSnapshotFirstAttemptAsRetry(t *testing.T) {
 		if !strings.HasPrefix(waiting.Upload, "Retry at ") {
 			t.Fatalf("failed snapshot backoff was not marked: %s", waiting.Upload)
 		}
-		if next.payload.Files["HERO_01_123.pld"].Text != "new hero snapshot" {
+		if next.payload.Files[fixtureHeroName].Text != "Preload(new hero snapshot)" {
 			t.Fatal("new snapshot did not supersede failed work")
 		}
 		if started.Menu(time.Now()).Upload.Title != "Upload: Uploading saves" {

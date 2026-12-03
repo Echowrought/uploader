@@ -11,9 +11,17 @@ import (
 	"time"
 )
 
+const (
+	fixtureEntryCount  = 2
+	fixtureHeroName    = "player#123_H01.pld"
+	fixtureProfileName = "player#123_P.pld"
+	fixtureHeroText    = "Preload(h1)"  // 11 bytes
+	fixtureProfileText = "Preload(p01)" // 12 bytes
+)
+
 func TestScannerWaitsForQuietPeriod(t *testing.T) {
 	folder := fixtureFolder(t)
-	setFixtureTime(t, filepath.Join(folder, "HERO_01_123.pld"))
+	setFixtureTime(t, filepath.Join(folder, fixtureHeroName))
 	scanner := NewScanner(folder, 5*time.Second, DefaultLimits())
 	now := time.Now()
 
@@ -30,7 +38,7 @@ func TestScannerWaitsForQuietPeriod(t *testing.T) {
 	if len(snapshot.Files) != 2 {
 		t.Fatalf("got %d eligible files", len(snapshot.Files))
 	}
-	if snapshot.Files["HERO_01_123.pld"].Mtime != 1700000000123 {
+	if snapshot.Files[fixtureHeroName].Mtime != 1700000000123 {
 		t.Fatal("mtime must use Unix milliseconds")
 	}
 }
@@ -39,11 +47,11 @@ func TestScannerDetectsContentChangesWithUnchangedMetadata(t *testing.T) {
 	folder := fixtureFolder(t)
 	scanner := NewScanner(folder, 5*time.Second, DefaultLimits())
 	now := time.Now()
-	path := filepath.Join(folder, "HERO_01_123.pld")
+	path := filepath.Join(folder, fixtureHeroName)
 	setFixtureTime(t, path)
 
 	_, firstErr := scanner.Scan(context.Background(), now)
-	writeFixture(t, path, "different!!")
+	writeFixture(t, path, "Preload(h2)")
 	setFixtureTime(t, path)
 	changed, changedErr := scanner.Scan(context.Background(), now.Add(5*time.Second))
 	_, earlyErr := scanner.Scan(context.Background(), now.Add(9*time.Second))
@@ -52,7 +60,7 @@ func TestScannerDetectsContentChangesWithUnchangedMetadata(t *testing.T) {
 	if !errors.Is(firstErr, ErrSettling) || !errors.Is(changedErr, ErrSettling) || !errors.Is(earlyErr, ErrSettling) || settledErr != nil {
 		t.Fatalf("scan errors: %v, %v, %v, %v", firstErr, changedErr, earlyErr, settledErr)
 	}
-	if changed.Files != nil || second.Files["HERO_01_123.pld"].Text != "different!!" {
+	if changed.Files != nil || second.Files[fixtureHeroName].Text != "Preload(h2)" {
 		t.Fatal("same-metadata content change bypassed initial settling or was missed")
 	}
 }
@@ -63,7 +71,7 @@ func TestScannerResetsQuietPeriodOnChange(t *testing.T) {
 	now := time.Now()
 	_, _ = scanner.Scan(context.Background(), now)
 
-	writeFixture(t, filepath.Join(folder, "HERO_01_123.pld"), "longer replacement save")
+	writeFixture(t, filepath.Join(folder, fixtureHeroName), "Preload(longer replacement save)")
 	_, changedErr := scanner.Scan(context.Background(), now.Add(5*time.Second))
 	_, settledErr := scanner.Scan(context.Background(), now.Add(10*time.Second))
 
@@ -78,13 +86,13 @@ func TestScannerResetsQuietPeriodOnChange(t *testing.T) {
 func TestScannerCoreReversionRestartsQuietPeriod(t *testing.T) {
 	folder := fixtureFolder(t)
 	scanner := NewScanner(folder, 5*time.Second, DefaultLimits())
-	path := filepath.Join(folder, "HERO_01_123.pld")
+	path := filepath.Join(folder, fixtureHeroName)
 	now := time.Now()
 
 	_, _ = scanner.Scan(context.Background(), now)
-	writeFixture(t, path, "different!!")
+	writeFixture(t, path, "Preload(h2)")
 	_, changedErr := scanner.Scan(context.Background(), now.Add(4*time.Second))
-	writeFixture(t, path, "hero data!!")
+	writeFixture(t, path, fixtureHeroText)
 	_, revertedErr := scanner.Scan(context.Background(), now.Add(5*time.Second))
 	_, earlyErr := scanner.Scan(context.Background(), now.Add(9*time.Second))
 	snapshot, settledErr := scanner.Scan(context.Background(), now.Add(10*time.Second))
@@ -92,7 +100,7 @@ func TestScannerCoreReversionRestartsQuietPeriod(t *testing.T) {
 	if !errors.Is(changedErr, ErrSettling) || !errors.Is(revertedErr, ErrSettling) || !errors.Is(earlyErr, ErrSettling) || settledErr != nil {
 		t.Fatalf("scan errors: %v, %v, %v, %v", changedErr, revertedErr, earlyErr, settledErr)
 	}
-	if snapshot.Files["HERO_01_123.pld"].Text != "hero data!!" {
+	if snapshot.Files[fixtureHeroName].Text != fixtureHeroText {
 		t.Fatal("settling reused the first observation instead of the latest core read")
 	}
 }
@@ -100,31 +108,31 @@ func TestScannerCoreReversionRestartsQuietPeriod(t *testing.T) {
 func TestScannerReadFailureKeepsLastSettledVersionUntilRecoverySettles(t *testing.T) {
 	folder := fixtureFolder(t)
 	scanner := NewScanner(folder, 5*time.Second, DefaultLimits())
-	path := filepath.Join(folder, "HERO_01_123.pld")
+	path := filepath.Join(folder, fixtureHeroName)
 	now := time.Now()
 
 	_, _ = scanner.Scan(context.Background(), now)
 	_, firstErr := scanner.Scan(context.Background(), now.Add(5*time.Second))
-	writeFixture(t, path, "\xffero data!!")
+	writeFixture(t, path, "\xffPreload(bad)")
 	failed, failedErr := scanner.Scan(context.Background(), now.Add(6*time.Second))
-	writeFixture(t, path, "recovered current save")
+	writeFixture(t, path, "Preload(recovered current save)")
 	pending, pendingErr := scanner.Scan(context.Background(), now.Add(7*time.Second))
 	snapshot, recoveredErr := scanner.Scan(context.Background(), now.Add(12*time.Second))
 
 	if firstErr != nil || failedErr != nil || pendingErr != nil || recoveredErr != nil {
 		t.Fatalf("scan errors: %v, %v, %v, %v", firstErr, failedErr, pendingErr, recoveredErr)
 	}
-	if failed.Files["HERO_01_123.pld"].Text != "hero data!!" || len(failed.Warnings) != 1 || !strings.Contains(failed.Warnings[0], "UTF-8") || pending.Files["HERO_01_123.pld"].Text != "hero data!!" {
+	if failed.Files[fixtureHeroName].Text != fixtureHeroText || len(failed.Warnings) != 1 || !strings.Contains(failed.Warnings[0], "UTF-8") || pending.Files[fixtureHeroName].Text != fixtureHeroText {
 		t.Fatal("failed or unsettled replacement displaced the last settled essential version")
 	}
-	if snapshot.Files["HERO_01_123.pld"].Text != "recovered current save" {
+	if snapshot.Files[fixtureHeroName].Text != "Preload(recovered current save)" {
 		t.Fatal("recovered contents did not replace the cache after settling")
 	}
 }
 
-func TestScannerRequiresAccount(t *testing.T) {
+func TestScannerRequiresProfile(t *testing.T) {
 	folder := fixtureFolder(t)
-	if err := os.Remove(filepath.Join(folder, "ACCOUNT_player_123.pld")); err != nil {
+	if err := os.Remove(filepath.Join(folder, fixtureProfileName)); err != nil {
 		t.Fatal(err)
 	}
 	scanner := NewScanner(folder, 0, DefaultLimits())
@@ -133,13 +141,14 @@ func TestScannerRequiresAccount(t *testing.T) {
 	_, err := scanner.Scan(context.Background(), time.Now())
 
 	if err == nil || errors.Is(err, ErrSettling) {
-		t.Fatal("missing account was not rejected")
+		t.Fatal("missing profile was not rejected")
 	}
 }
 
-func TestScannerIncludesMultipleAccounts(t *testing.T) {
+func TestScannerIncludesTitledProfileCopiesForSamePlayer(t *testing.T) {
 	folder := fixtureFolder(t)
-	writeFixture(t, filepath.Join(folder, "ACCOUNT_other_456.pld"), "account")
+	titled := "Creator_of_Dimensions_player#123_P.pld"
+	writeFixture(t, filepath.Join(folder, titled), "Preload(titled profile)")
 	scanner := NewScanner(folder, 0, DefaultLimits())
 	now := time.Now()
 
@@ -149,8 +158,8 @@ func TestScannerIncludesMultipleAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Files) != 3 || snapshot.Files["ACCOUNT_player_123.pld"].Text != "account data" || snapshot.Files["ACCOUNT_other_456.pld"].Text != "account" {
-		t.Fatal("snapshot did not include both accounts and the hero")
+	if len(snapshot.Files) != 3 || snapshot.Files[fixtureProfileName].Text != fixtureProfileText || snapshot.Files[titled].Text != "Preload(titled profile)" {
+		t.Fatalf("snapshot did not include both profiles and the hero: %+v", snapshot)
 	}
 }
 
@@ -174,7 +183,7 @@ func TestScannerFingerprintIgnoresModificationTime(t *testing.T) {
 	folder := fixtureFolder(t)
 	scanner := NewScanner(folder, 5*time.Second, DefaultLimits())
 	now := time.Now()
-	path := filepath.Join(folder, "HERO_01_123.pld")
+	path := filepath.Join(folder, fixtureHeroName)
 	setFixtureTime(t, path)
 	timestamp := time.UnixMilli(1800000000456)
 
@@ -189,10 +198,10 @@ func TestScannerFingerprintIgnoresModificationTime(t *testing.T) {
 	if first.Fingerprint != second.Fingerprint {
 		t.Fatal("timestamp-only change altered the fingerprint")
 	}
-	if first.Files["HERO_01_123.pld"].Mtime != 1700000000123 {
+	if first.Files[fixtureHeroName].Mtime != 1700000000123 {
 		t.Fatal("metadata refresh mutated the previous snapshot")
 	}
-	if second.Files["HERO_01_123.pld"].Mtime != timestamp.UnixMilli() {
+	if second.Files[fixtureHeroName].Mtime != timestamp.UnixMilli() {
 		t.Fatal("upload payload must retain the updated modification time")
 	}
 }
@@ -201,7 +210,7 @@ func TestScannerReadsMultipleDirectoryBatches(t *testing.T) {
 	folder := fixtureFolder(t)
 	const count = directoryBatchSize - fixtureEntryCount + 1
 	for i := count; i > 0; i-- {
-		writeFixture(t, filepath.Join(folder, fmt.Sprintf("HERO_%04d.pld", i)), "save")
+		writeFixture(t, filepath.Join(folder, fmt.Sprintf("T%04d_player#123_H01.pld", i)), "Preload(save)")
 	}
 	scanner := NewScanner(folder, 0, DefaultLimits())
 	now := time.Now()
@@ -221,7 +230,7 @@ func TestScannerSelectsDeterministicSupplementarySubsetAcrossDirectoryBatches(t 
 	folder := fixtureFolder(t)
 	const count = directoryBatchSize - fixtureEntryCount + 1
 	for i := count - 1; i >= 0; i-- {
-		writeFixture(t, filepath.Join(folder, fmt.Sprintf("MISC_%04d.pld", i)), "save")
+		writeFixture(t, filepath.Join(folder, fmt.Sprintf("SETTINGS_%04d.pld", i)), "Preload(save)")
 	}
 	limits := DefaultLimits()
 	limits.SaveFiles = 4
@@ -231,7 +240,7 @@ func TestScannerSelectsDeterministicSupplementarySubsetAcrossDirectoryBatches(t 
 	_, _ = scanner.Scan(context.Background(), now)
 	snapshot, err := scanner.Scan(context.Background(), now)
 
-	if err != nil || len(snapshot.Files) != 4 || snapshot.Files["MISC_0000.pld"].Text != "save" || snapshot.Files["MISC_0001.pld"].Text != "save" {
+	if err != nil || len(snapshot.Files) != 4 || snapshot.Files["SETTINGS_0000.pld"].Text != "Preload(save)" || snapshot.Files["SETTINGS_0001.pld"].Text != "Preload(save)" {
 		t.Fatalf("expected the first two supplementary names across batches: snapshot=%+v error=%v", snapshot, err)
 	}
 }
@@ -274,8 +283,8 @@ func TestScannerRejectsTooManyDirectoryEntriesWithoutPartialSnapshot(t *testing.
 func TestScannerAcceptsExactEligibleFileLimit(t *testing.T) {
 	folder := fixtureFolder(t)
 	limits := smallLimits()
-	for i := 0; i < limits.SaveFiles-2; i++ {
-		writeFixture(t, filepath.Join(folder, fmt.Sprintf("HERO_%04d.pld", i)), "")
+	for i := 2; i < limits.SaveFiles; i++ {
+		writeFixture(t, filepath.Join(folder, fmt.Sprintf("player#123_H%02d.pld", i)), "Preload()")
 	}
 	scanner := NewScanner(folder, 0, limits)
 	now := time.Now()
@@ -291,8 +300,8 @@ func TestScannerAcceptsExactEligibleFileLimit(t *testing.T) {
 func TestScannerRejectsTooManyEligibleFilesWithoutPartialSnapshot(t *testing.T) {
 	folder := fixtureFolder(t)
 	limits := smallLimits()
-	for i := 0; i < limits.SaveFiles-1; i++ {
-		writeFixture(t, filepath.Join(folder, fmt.Sprintf("HERO_%04d.pld", i)), "")
+	for i := 2; i <= limits.SaveFiles; i++ {
+		writeFixture(t, filepath.Join(folder, fmt.Sprintf("player#123_H%02d.pld", i)), "Preload()")
 	}
 	scanner := NewScanner(folder, 0, limits)
 
@@ -357,16 +366,16 @@ func TestScannerPreservesBOMAndFingerprintsOriginalText(t *testing.T) {
 	now := time.Now()
 	_, _ = scanner.Scan(context.Background(), now)
 	first, firstErr := scanner.Scan(context.Background(), now)
-	text := "\ufeffhero data!!"
+	text := "\ufeff" + fixtureHeroText
 
-	writeFixture(t, filepath.Join(folder, "HERO_01_123.pld"), text)
+	writeFixture(t, filepath.Join(folder, fixtureHeroName), text)
 	_, _ = scanner.Scan(context.Background(), now)
 	second, secondErr := scanner.Scan(context.Background(), now)
 
 	if firstErr != nil || secondErr != nil {
 		t.Fatalf("scan errors: %v, %v", firstErr, secondErr)
 	}
-	if second.Files["HERO_01_123.pld"].Text != text || first.Fingerprint == second.Fingerprint {
+	if second.Files[fixtureHeroName].Text != text || first.Fingerprint == second.Fingerprint {
 		t.Fatal("scanner normalized save contents or fingerprinted normalized text")
 	}
 }
@@ -376,13 +385,27 @@ func TestScannerFiltersEligibleFiles(t *testing.T) {
 		name string
 		want bool
 	}{
-		{"HERO_01_123.pld", true}, {"account_other_456.PLD", true},
-		{"ENTITLEMENTS_player_123_1.pld", true}, {"SETTINGS_123.pld", true}, {"LEGACY_player_123.pld", true},
-		{"ACCOUNT_VERIFY_123.pld", true}, {"HERO_01_123.txt", false}, {"private_something.pld", false},
+		{"player#123_P.pld", true},
+		{"PLAYER#123_h02.PLD", true},
+		{"player#123_ID.pld", true},
+		{"player#123_A01.pld", true},
+		{"player#123_H01_b.pld", true},
+		{"ENTITLEMENTS_player_123_1.pld", true},
+		{"SETTINGS_123.pld", true},
+		{"ACCOUNT_VERIFY_123.pld", true},
+		{"player#123_ACCOUNT_VERIFY.pld", true},
+		{"HERO_01_123.pld", false},
+		{"ACCOUNT_player_123.pld", false},
+		{"LEGACY_player_123.pld", false},
+		{"LASTGOOD_player_123.pld", false},
+		{"SETTINGS2_123.pld", false},
+		{"player#123_H01.txt", false},
+		{"private_something.pld", false},
+		{"._player#123_P.pld", false},
 	}
 	folder := fixtureFolder(t)
 	for _, tc := range cases {
-		writeFixture(t, filepath.Join(folder, tc.name), "candidate")
+		writeFixture(t, filepath.Join(folder, tc.name), "Preload(candidate)")
 	}
 	scanner := NewScanner(folder, 0, DefaultLimits())
 	now := time.Now()
@@ -400,13 +423,11 @@ func TestScannerFiltersEligibleFiles(t *testing.T) {
 	}
 }
 
-const fixtureEntryCount = 2
-
 func fixtureFolder(t *testing.T) string {
 	t.Helper()
 	folder := t.TempDir()
-	writeFixture(t, filepath.Join(folder, "HERO_01_123.pld"), "hero data!!")
-	writeFixture(t, filepath.Join(folder, "ACCOUNT_player_123.pld"), "account data")
+	writeFixture(t, filepath.Join(folder, fixtureHeroName), fixtureHeroText)
+	writeFixture(t, filepath.Join(folder, fixtureProfileName), fixtureProfileText)
 	return folder
 }
 

@@ -27,7 +27,7 @@ func TestCommandFailureSurvivesUnreadStatusesAndLaterUploadActivity(t *testing.T
 
 		done := startApp(ctx, application)
 		first := nextRequest(t, ctx, client)
-		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, "HERO_01_123.pld"), []byte("new pending hero"), 0600)
+		writeErr := os.WriteFile(filepath.Join(application.Config.SaveFolder, fixtureHeroName), []byte("Preload(new pending hero)"), 0600)
 		time.Sleep(7 * time.Second)
 		synctest.Wait()
 		application.Commands <- Command{Kind: "pause", Result: result}
@@ -58,7 +58,7 @@ func TestCommandFailureSurvivesUnreadStatusesAndLaterUploadActivity(t *testing.T
 		if strings.Contains(latest.Message, "Save config") {
 			t.Fatal("test did not replace the transient status error")
 		}
-		if second.payload.Files["HERO_01_123.pld"].Text != "new pending hero" || !latest.Config.Automatic {
+		if second.payload.Files[fixtureHeroName].Text != "Preload(new pending hero)" || !latest.Config.Automatic {
 			t.Fatal("failed settings change interrupted delivery or changed live preferences")
 		}
 	})

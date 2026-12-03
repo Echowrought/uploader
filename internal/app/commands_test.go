@@ -128,7 +128,7 @@ func TestCommandFolderRejectsInvalidPathsWithoutChangingSelection(t *testing.T) 
 				if commandErr == nil || loadErr != nil {
 					t.Fatalf("command=%v load=%v", commandErr, loadErr)
 				}
-				if status.Config != previous || persisted != previous || status.History.SaveFolder != previous.SaveFolder || request.payload.Files["HERO_01_123.pld"].Text != "save" {
+				if status.Config != previous || persisted != previous || status.History.SaveFolder != previous.SaveFolder || request.payload.Files[fixtureHeroName].Text != fixtureSaveText {
 					t.Fatal("invalid folder changed settings or interrupted the original folder's upload")
 				}
 			})
@@ -153,7 +153,7 @@ func TestFailedFolderConfigWritePreservesPendingDelivery(t *testing.T) {
 		deadline := time.Now().Add(15 * time.Second)
 		first.reply <- uploadReply{err: retryAfterError(15 * time.Second)}
 		_ = awaitStatus(t, ctx, application, "Retry at")
-		writeErr := os.WriteFile(filepath.Join(original, "HERO_01_123.pld"), []byte("new pending hero"), 0600)
+		writeErr := os.WriteFile(filepath.Join(original, fixtureHeroName), []byte("Preload(new pending hero)"), 0600)
 		pending := awaitStatus(t, ctx, application, "Pending upload")
 		expected := readSnapshot(t, original)
 		commandErr := sendCommand(t, ctx, application, Command{Kind: "folder", Value: t.TempDir()})
@@ -167,7 +167,7 @@ func TestFailedFolderConfigWritePreservesPendingDelivery(t *testing.T) {
 		if commandErr == nil || writeErr != nil || loadErr != nil {
 			t.Fatalf("command=%v write=%v load=%v", commandErr, writeErr, loadErr)
 		}
-		if !strings.Contains(pending.Upload, "Retry at") || first.payload.Files["HERO_01_123.pld"].Text != "save" || second.payload.Files["HERO_01_123.pld"].Text != "new pending hero" {
+		if !strings.Contains(pending.Upload, "Retry at") || first.payload.Files[fixtureHeroName].Text != fixtureSaveText || second.payload.Files[fixtureHeroName].Text != "Preload(new pending hero)" {
 			t.Fatal("newer pending saves did not survive the failed folder change during backoff")
 		}
 		if status.Config.SaveFolder != original || persisted.SaveFolder != original || persisted.Fingerprint != expected.Fingerprint || second.startedAt.Before(deadline) {

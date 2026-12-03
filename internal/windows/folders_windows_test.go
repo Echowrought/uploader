@@ -1,10 +1,28 @@
 package windows
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestDefaultSaveFolderTargetsCWG3(t *testing.T) {
+	documents := t.TempDir()
+	// Even if a legacy CWG2 folder exists and CWG3 does not, default to CWG3.
+	legacy := filepath.Join(documents, "Warcraft III", "CustomMapData", "CWG2")
+	if err := os.MkdirAll(legacy, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	got := defaultSaveFolderFromDocuments(documents)
+	want := filepath.Join(documents, "Warcraft III", "CustomMapData", "CWG3")
+
+	if got != want {
+		t.Fatalf("default save folder = %q; want %q", got, want)
+	}
+}
 
 func TestMessageRejectsInvalidStringsWithoutOpeningDialog(t *testing.T) {
 	cases := []struct {

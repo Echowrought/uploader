@@ -27,7 +27,7 @@ Look for the tray icon in the Windows notification area, possibly under the hidd
 Warcraft III\CustomMapData\CWG3
 ```
 
-New installations use `CWG3` when present and fall back to an existing `CWG2` folder. Existing folder settings are kept. If you're upgrading to CWG 1.3.3 and the uploader still watches `CWG2`, use **Choose save folder...** to select `CWG3`.
+New Windows installations default to `CWG3`. Existing folder settings are kept. If you're upgrading to CWG 1.3.3 and the uploader still watches `CWG2`, use **Choose save folder...** to select `CWG3`.
 
 Builds are currently unsigned, so Windows SmartScreen may warn. See [VERIFYING.md](VERIFYING.md) for release verification and [installer/README.md](installer/README.md) for installer options and upgrades. Players do not need Go installed.
 
@@ -68,11 +68,11 @@ Successful uploads stay quiet. Check the status and logs for errors. Only one in
 
 ### Which saves are uploaded?
 
-The app reads regular `.pld` files directly inside the selected folder, case-insensitively. Account-verification files and unknown categories are included. It does not scan subfolders or select between accounts; the backend validates the submitted accounts.
+The app reads supported CWG3 `.pld` files directly inside the selected folder, case-insensitively, and never scans subfolders. It excludes `PRIVATE_*`, legacy CWG2 saves (`HERO_*`, non-verification `ACCOUNT_*`, `LEGACY_*`, `LASTGOOD_*`), macOS `._*` metadata files, Windows reserved device names, and unrelated `.pld` files.
 
-It polls every five seconds and requires at least five seconds of observed stability. Hero, account, entitlements, settings, and legacy files are essential: every such file present needs a settled version, with at least one hero and one non-verification account required. While a replacement settles, the app can keep using its previous settled contents. Supplementary files do not block the essential set.
+It polls every five seconds and requires at least five seconds of observed stability. Primary CWG3 profile (`_P.pld`), hero (`_Hnn.pld`), and identity (`_ID.pld`) files for one player are essential (including titled saves for the same BattleTag, and falling back to `_b` backup copies when no main copy is present): every essential file present needs a settled version, with at least one profile and one hero required. While a replacement settles, the app can keep using its previous settled contents. Matching sidecars (`_Ann.pld`), redundant `_b` recovery copies, `ENTITLEMENTS_*`, `SETTINGS_*`, and `*ACCOUNT_VERIFY*` files are supplementary and do not block the essential set. Every selected `.pld` file must be valid UTF-8, non-empty, free of forbidden control characters, and contain a Warcraft III Preload marker.
 
-Safety limits are 8 MiB per file version, 32 MiB per snapshot, 1,024 selected files, and 4,096 directory entries. Save warnings explain omissions or fallback to older settled data. See [DESIGN.md](DESIGN.md#snapshot-rules) for the full selection rules.
+Safety limits are 1 MiB per file version, 10 MiB per snapshot, 250 selected files, and 4,096 directory entries. Save warnings explain omissions or fallback to older settled data. See [DESIGN.md](DESIGN.md#snapshot-rules) for the full selection rules.
 
 Transient failures retry automatically. Rejected submissions wait for changed saves or **Upload now**.
 

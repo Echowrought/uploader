@@ -56,7 +56,7 @@ func (u *snapshotUploader) run(ctx context.Context, output chan<- uploadEvent, c
 		result, err := client.Upload(ctx, toUploadRequest(update.snapshot))
 		if err == nil {
 			attempt = 0
-			workLogger.Printf("upload succeeded: %d heroes", result.Heroes)
+			workLogger.Printf("upload succeeded: %s", summarizeUploadResult(result))
 			// Even during shutdown, report actual success before closing events.
 			output <- uploadSucceeded{id: update.id, saveFolder: update.saveFolder, fingerprint: update.snapshot.Fingerprint, result: result, at: time.Now()}
 			continue
@@ -167,6 +167,23 @@ func logUploadFailure(logger *log.Logger, err error) {
 	if errors.As(err, &uploadError) && uploadError.Body != "" {
 		logger.Printf("Upload error response body: %q", uploadError.Body)
 	}
+}
+
+func summarizeUploadResult(result leaderboard.Result) string {
+	parts := []string{fmt.Sprintf("%d heroes", result.Heroes)}
+	if result.Revision > 0 {
+		parts = append(parts, fmt.Sprintf("revision %d", result.Revision))
+	}
+	if len(result.KeptNewer) > 0 {
+		parts = append(parts, fmt.Sprintf("%d kept newer", len(result.KeptNewer)))
+	}
+	if len(result.GivenUp) > 0 {
+		parts = append(parts, fmt.Sprintf("%d given up", len(result.GivenUp)))
+	}
+	if len(result.Skipped) > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped", len(result.Skipped)))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func retryDelay(err error, attempt int) (time.Duration, bool) {

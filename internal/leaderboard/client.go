@@ -41,11 +41,17 @@ type UploadRequest struct {
 }
 
 type Result struct {
-	Player    string            `json:"player"`
-	Heroes    int               `json:"heroes"`
-	UserHash  json.RawMessage   `json:"user_hash"`
-	Replaced  []json.RawMessage `json:"replaced"`
-	KeptNewer []json.RawMessage `json:"kept_newer"`
+	Player      string            `json:"player"`
+	Heroes      int               `json:"heroes"`
+	UserHash    json.RawMessage   `json:"user_hash"`
+	Replaced    []json.RawMessage `json:"replaced"`
+	KeptNewer   []json.RawMessage `json:"kept_newer"`
+	GivenUp     []json.RawMessage `json:"given_up"`
+	Skipped     []json.RawMessage `json:"skipped"`
+	IgnoredCWG2 int               `json:"ignored_cwg2"`
+	Verified    bool              `json:"verified"`
+	Revision    int64             `json:"revision"`
+	StoredAt    int64             `json:"stored_at"`
 }
 
 type UploadError struct {
@@ -129,11 +135,66 @@ func (c *Client) upload(ctx context.Context, request UploadRequest, token string
 	if len(data) > responseSizeLimit {
 		return Result{}, &UploadError{Message: withResponseExcerpt("server response exceeds safety limit", diagnostic)}
 	}
-	var result Result
-	if err := json.Unmarshal(diagnostic, &result); err != nil || result.Player == "" || result.Heroes < 0 || (result.Heroes == 0 && len(result.KeptNewer) == 0) || len(result.UserHash) == 0 || string(result.UserHash) == "null" {
+	result, err := parseUploadResult(diagnostic)
+	if err != nil {
 		return Result{}, &UploadError{Message: withResponseExcerpt("unrecognized upload response; success not recorded", diagnostic), Cause: err}
 	}
 	return result, nil
+}
+
+func parseUploadResult(data []byte) (Result, error) {
+	var wire struct {
+		Player      string            `json:"player"`
+		Heroes      *int              `json:"heroes"`
+		UserHash    json.RawMessage   `json:"user_hash"`
+		Replaced    []json.RawMessage `json:"replaced"`
+		KeptNewer   []json.RawMessage `json:"kept_newer"`
+		GivenUp     []json.RawMessage `json:"given_up"`
+		Skipped     []json.RawMessage `json:"skipped"`
+		IgnoredCWG2 int               `json:"ignored_cwg2"`
+		Verified    bool              `json:"verified"`
+		Revision    int64             `json:"revision"`
+		StoredAt    int64             `json:"stored_at"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return Result{}, err
+	}
+	if wire.Player == "" || wire.Heroes == nil || *wire.Heroes < 0 || !validUserHash(wire.UserHash) ||
+		wire.IgnoredCWG2 < 0 || wire.Revision < 0 || wire.StoredAt < 0 {
+		return Result{}, errors.New("incomplete upload result")
+	}
+	if *wire.Heroes == 0 && len(wire.KeptNewer) == 0 && len(wire.GivenUp) == 0 && wire.Revision == 0 {
+		return Result{}, errors.New("zero-hero upload response has no outcome or revision")
+	}
+	return Result{
+		Player:      wire.Player,
+		Heroes:      *wire.Heroes,
+		UserHash:    wire.UserHash,
+		Replaced:    wire.Replaced,
+		KeptNewer:   wire.KeptNewer,
+		GivenUp:     wire.GivenUp,
+		Skipped:     wire.Skipped,
+		IgnoredCWG2: wire.IgnoredCWG2,
+		Verified:    wire.Verified,
+		Revision:    wire.Revision,
+		StoredAt:    wire.StoredAt,
+	}, nil
+}
+
+func validUserHash(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return false
+	}
+	var text string
+	if err := json.Unmarshal(trimmed, &text); err == nil {
+		return text != ""
+	}
+	if trimmed[0] == '-' {
+		return false
+	}
+	var number uint64
+	return json.Unmarshal(trimmed, &number) == nil
 }
 
 func redactUploadError(err error, token string) string {

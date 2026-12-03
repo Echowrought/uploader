@@ -1,11 +1,13 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -27,13 +29,37 @@ func LoadUploadState(dir string) (UploadState, error) {
 	if err != nil {
 		return state, err
 	}
-	if err := json.Unmarshal(data, &state); err != nil {
+	if err := decodeUploadState(data, &state); err != nil {
 		return state, fmt.Errorf("invalid state.json: %w", err)
 	}
 	if err := state.Validate(); err != nil {
 		return state, fmt.Errorf("invalid state.json: %w", err)
 	}
 	return state, nil
+}
+
+func decodeUploadState(data []byte, state *UploadState) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if fields == nil {
+		return errors.New("upload state must be a JSON object, not null")
+	}
+	hasHeroes := false
+	for name, value := range fields {
+		if !strings.EqualFold(name, "heroes") {
+			continue
+		}
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return errors.New("heroes must not be null")
+		}
+		hasHeroes = true
+	}
+	if !hasHeroes {
+		return errors.New("upload state requires heroes")
+	}
+	return json.Unmarshal(data, state)
 }
 
 func SaveUploadState(dir string, state UploadState) error {
@@ -51,7 +77,7 @@ func (state UploadState) Validate() error {
 		return errors.New("upload state requires an upload timestamp")
 	}
 	if state.Player == "" || state.Heroes < 0 {
-		return errors.New("upload state requires a player and at least one hero")
+		return errors.New("upload state requires a player and a non-negative hero count")
 	}
 	return nil
 }

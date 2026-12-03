@@ -13,7 +13,7 @@ func TestAcceptedOldFolderDeliveryDoesNotConsumeManualRequestForSettlingNewFolde
 	synctest.Test(t, func(t *testing.T) {
 		application, client := fixtureApp(t)
 		replacement, _ := fixtureApp(t)
-		if err := os.WriteFile(filepath.Join(replacement.Config.SaveFolder, "HERO_01_123.pld"), []byte("fresh replacement save"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(replacement.Config.SaveFolder, fixtureHeroName), []byte("Preload(fresh replacement save)"), 0600); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -37,7 +37,7 @@ func TestAcceptedOldFolderDeliveryDoesNotConsumeManualRequestForSettlingNewFolde
 		if pauseErr != nil || folderErr != nil || uploadErr != nil {
 			t.Fatalf("commands: %v %v %v", pauseErr, folderErr, uploadErr)
 		}
-		if first.payload.Files["HERO_01_123.pld"].Text != "save" || second.payload.Files["HERO_01_123.pld"].Text != "fresh replacement save" || second.startedAt.Before(requestedAt.Add(5*time.Second)) || status.Config.Automatic || status.History.SaveFolder != replacement.Config.SaveFolder {
+		if first.payload.Files[fixtureHeroName].Text != fixtureSaveText || second.payload.Files[fixtureHeroName].Text != "Preload(fresh replacement save)" || second.startedAt.Before(requestedAt.Add(5*time.Second)) || status.Config.Automatic || status.History.SaveFolder != replacement.Config.SaveFolder {
 			t.Fatal("old delivery consumed the fresh manual request, bypassed settling, or changed its origin/preferences")
 		}
 	})

@@ -44,8 +44,8 @@ func TestApplicationBlocksNetworkingEvenWithoutDryRun(t *testing.T) {
 func TestProfilingAppScansWithoutPersistence(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		folder := t.TempDir()
-		for _, name := range []string{"HERO_01_123.pld", "ACCOUNT_player_123.pld"} {
-			if err := os.WriteFile(filepath.Join(folder, name), []byte("save"), 0600); err != nil {
+		for _, name := range []string{"player#123_H01.pld", "player#123_P.pld"} {
+			if err := os.WriteFile(filepath.Join(folder, name), []byte("Preload(save)"), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}
