@@ -27,7 +27,7 @@ Look for the tray icon in the Windows notification area, possibly under the hidd
 Warcraft III\CustomMapData\CWG3
 ```
 
-New installations use `CWG3` when present and fall back to an existing `CWG2` folder. Existing folder settings are kept. If you're upgrading to CWG 1.3.3 and the uploader still watches `CWG2`, use **Choose save folder...** to select `CWG3`.
+The app watches one folder and does not fall back to `CWG2`. If your configured path still points to `CWG2`, use **Choose save folder...** to select `CWG3`.
 
 Builds are currently unsigned, so Windows SmartScreen may warn. See [VERIFYING.md](VERIFYING.md) for release verification and [installer/README.md](installer/README.md) for installer options and upgrades. Players do not need Go installed.
 

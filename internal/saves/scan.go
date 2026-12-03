@@ -84,6 +84,9 @@ func (s *Scanner) Scan(ctx context.Context, now time.Time) (Snapshot, error) {
 	if err := s.limits.validate(); err != nil {
 		return Snapshot{}, err
 	}
+	if strings.EqualFold(filepath.Base(s.Folder), "CWG2") {
+		return Snapshot{}, errors.New("CWG2 is no longer watched; select your CWG3 save folder")
+	}
 	entries, err := inventory(ctx, s.Folder, s.limits.DirectoryEntries)
 	if err != nil {
 		return Snapshot{}, err

@@ -7,7 +7,7 @@ Draft design for a Go application that automatically submits Warcraft III CWG RP
 Confirmed decisions:
 
 - Windows system-tray application distributed to other players.
-- Default save location: `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG2`, resolved through the Windows Documents known folder to support redirection.
+- Default save location: `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG3`, resolved through the Windows Documents known folder to support redirection.
 - Automatically upload existing saves on startup, including first launch; no separate first-upload confirmation.
 - Human-editable `config.json`, successful-upload state, and automatically rotating logs under `%LOCALAPPDATA%\CWGRPGUploader\`.
 - Optional launch at Windows sign-in, controlled from the tray menu.
@@ -116,10 +116,10 @@ failure. Do not assume native Linux Documents maps to a Wine/Proton prefix.
 Only the Windows tray build tries the Documents known folder, including redirected or OneDrive-backed locations, followed by:
 
 ```text
-Warcraft III\CustomMapData\CWG2
+Warcraft III\CustomMapData\CWG3
 ```
 
-The usual unredirected path is `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG2`. Resolve the Documents known folder rather than hardcoding a username or assuming that Documents is always beneath `%USERPROFILE%`.
+The usual unredirected path is `%USERPROFILE%\Documents\Warcraft III\CustomMapData\CWG3`. Resolve the Documents known folder rather than hardcoding a username or assuming that Documents is always beneath `%USERPROFILE%`.
 
 In the Windows tray build, resolve the Documents default lazily, only for a missing configuration or an omitted `save_folder`; a complete configured override must not depend on Documents discovery succeeding. An explicitly empty or null folder remains invalid.
 
@@ -210,7 +210,7 @@ Use a human-editable `config.json`, for example:
 
 ```json
 {
-  "save_folder": "C:\\path\\to\\CWG2",
+  "save_folder": "C:\\path\\to\\CWG3",
   "poll_interval_seconds": 5,
   "upload_automatically": true,
   "proxy_url": ""

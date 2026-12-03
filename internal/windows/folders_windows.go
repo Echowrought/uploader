@@ -3,7 +3,6 @@ package windows
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -26,15 +25,7 @@ func DefaultSaveFolder() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root := filepath.Join(folder, "Warcraft III", "CustomMapData")
-	current := filepath.Join(root, "CWG3")
-	if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
-		legacy := filepath.Join(root, "CWG2")
-		if info, err := os.Stat(legacy); err == nil && info.IsDir() {
-			return legacy, nil
-		}
-	}
-	return current, nil
+	return filepath.Join(folder, "Warcraft III", "CustomMapData", "CWG3"), nil
 }
 
 // PickFolder uses Windows PowerShell's built-in Forms dialog; no external runtime install.

@@ -33,7 +33,7 @@ The helper temporarily overrides `GOTOOLCHAIN` for the build; Go may download th
 ## Run
 
 ```powershell
-$folder = "$env:USERPROFILE\Documents\Warcraft III\CustomMapData\CWG2"
+$folder = "$env:USERPROFILE\Documents\Warcraft III\CustomMapData\CWG3"
 $arguments = '--save-folder "{0}" --output profiles --duration 30s' -f $folder
 $process = Start-Process .\profiles\cwg-rpg-profile.exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardError .\profiles\error.log
 $process.ExitCode

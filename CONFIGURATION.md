@@ -13,7 +13,7 @@ tray changes are validated and saved before being applied.
 
 ```json
 {
-  "save_folder": "C:\\path\\to\\CWG2",
+  "save_folder": "C:\\path\\to\\CWG3",
   "poll_interval_seconds": 5,
   "upload_automatically": true,
   "proxy_url": ""
