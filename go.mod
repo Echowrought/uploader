@@ -6,7 +6,7 @@ require (
 	github.com/getlantern/systray v1.2.2
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 )
 
 require (
